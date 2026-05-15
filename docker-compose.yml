@@ -1,0 +1,138 @@
+version: '3.8'
+
+x-backend-base: &backend-base
+  restart: unless-stopped
+  networks:
+    - medchain_net
+  depends_on:
+    - shared-volume-setup
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  # -------------------------------------
+  # 1. FRONTEND (UX / UI)
+  # -------------------------------------
+  frontend:
+    build:
+      context: ./services/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    networks:
+      - medchain_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # -------------------------------------
+  # 2. BLOCKCHAIN ENGINE (UTXO & Merkle)
+  # -------------------------------------
+  blockchain-engine:
+    <<: *backend-base
+    build:
+      context: .
+      dockerfile: ./services/blockchain-engine/Dockerfile
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT}
+      - LOG_LEVEL=${LOG_LEVEL}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # -------------------------------------
+  # 3. AI & OCR SERVICE (Pipeline local)
+  # -------------------------------------
+  ai-ocr-service:
+    <<: *backend-base
+    build:
+      context: .
+      dockerfile: ./services/ai-ocr-service/Dockerfile
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT}
+      - LLM_PROVIDER_URL=http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # -------------------------------------
+  # 4. VERIFICATION SERVICE
+  # -------------------------------------
+  verification-service:
+    <<: *backend-base
+    build:
+      context: .
+      dockerfile: ./services/verification-service/Dockerfile
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT}
+
+  # -------------------------------------
+  # 5. OLLAMA (Local LLM Provider)
+  # -------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medchain_ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - medchain_net
+    restart: unless-stopped
+    # Décommenter en production / machine avec GPU pour l'accélération matérielle
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # -------------------------------------
+  # 6. MESSAGE BROKER (RabbitMQ)
+  # -------------------------------------
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: medchain_rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_DEFAULT_USER:-medchain_admin}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_DEFAULT_PASS:-secretpassword}
+    ports:
+      - "5672:5672"   # Port AMQP standard
+      - "15672:15672" # Interface de management Web
+    networks:
+      - medchain_net
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Service utilitaire invisible pour simuler un pre-build/sync du dossier shared si besoin
+  shared-volume-setup:
+    image: alpine:latest
+    command: ["echo", "Shared dependencies ready."]
+
+networks:
+  medchain_net:
+    driver: bridge
+
+volumes:
+  ollama_data:
+  rabbitmq_data:
