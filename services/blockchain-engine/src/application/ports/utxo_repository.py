@@ -1,0 +1,12 @@
+from abc import ABC, abstractmethod
+from typing import List
+from medchain_shared.dtos.utxo import UTXOModel
+
+class UTXORepository(ABC):
+    """
+    Port (Interface) définissant comment le domaine interagit avec le stockage des UTXOs.
+    L'implémentation réelle (ex: MongoDB, Redis, PostgreSQL) se fera dans l'Infrastructure.
+    """
+    @abstractmethod
+    async def save_bulk(self, utxos: List[UTXOModel]) -> None:
+        pass

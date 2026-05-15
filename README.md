@@ -21,6 +21,8 @@ Les décisions architecturales majeures sont documentées dans le dossier `/know
 - `01-architecture-overview.md` : Choix structurels (Hexagonale, Fusion AI/OCR).
 - `02-event-driven-rabbitmq.md` : Routage des événements et modèle asynchrone.
 - `03-sync-async-bridge.md` : Gestion de l'expérience utilisateur temps réel avec les WebSockets.
+- `04-hexagonal-use-cases.md` : Orchestration métier, Ports et Tests via Fake Repositories.
+- `05-api-gateway-di.md` : Injection de dépendances, tests asynchrones, CORS et Healthchecks.
 
 ## 🛠️ Stack Technique
 
