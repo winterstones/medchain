@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    /* Fond principal Slate-900 et texte clair */
+    @apply bg-slate-900 text-slate-300 antialiased font-sans;
+    
+    /* Génération d'une grille technique "Blueprint" avec le Cyan Neon */
+    background-image: 
+      linear-gradient(rgba(0, 240, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+    background-attachment: fixed;
+  }
+
+  /* Style global pour les barres de défilement (HUD design) */
+  ::-webkit-scrollbar {
+    width: 6px;
+    @apply bg-brand-dark;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-brand-dimmed rounded;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-brand-neon;
+  }
+}
