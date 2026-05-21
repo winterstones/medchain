@@ -7,7 +7,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     g++ \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     tesseract-ocr \
     tesseract-ocr-fra \
@@ -17,8 +17,10 @@ RUN python -m venv /opt/venv
 COPY ./services/ai-ocr-service/requirements.txt .
 COPY ./services/shared /build/shared
 
-RUN pip install --no-cache-dir -r requirements.txt && \
-    pip install -e /build/shared
+# RUN pip install --no-cache-dir -r requirements.txt && \
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
+    pip install --no-cache-dir -r requirements.txt && \
+    pip install /build/shared
 
 FROM python:3.12-slim
 
@@ -26,7 +28,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Installation des librairies runtime OCR sur l'image finale
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     tesseract-ocr \
     tesseract-ocr-fra \
@@ -36,7 +38,6 @@ RUN addgroup --system medchain && adduser --system --group medchain
 
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /build/shared /app/shared
 COPY ./services/ai-ocr-service /app
 
 RUN chown -R medchain:medchain /app

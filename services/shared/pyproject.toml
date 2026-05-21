@@ -12,3 +12,12 @@ dependencies = [
     "pydantic>=2.5.0",
     "pydantic-settings>=2.1.0"
 ]
+
+[tool.setuptools]
+packages = [
+    "medchain_shared",
+    "medchain_shared.crypto",
+    "medchain_shared.dtos",
+    "medchain_shared.events",
+    "medchain_shared.utils"
+]

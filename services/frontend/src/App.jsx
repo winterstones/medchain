@@ -1,47 +1,168 @@
 import { ShieldCheck, Activity, Hexagon } from 'lucide-react';
+import { useState, useRef } from 'react';
 
 function App() {
+  const [isDragging, setIsDragging] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true); // Maintenir l'état actif
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault(); // Empêche le navigateur d'ouvrir le fichier
+    e.stopPropagation();
+    setIsDragging(false);
+
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const droppedFile = e.dataTransfer.files[0];
+      console.log("Fichier récupéré :", droppedFile);
+      setSelectedFile(droppedFile);
+      setUploadStatus(null); // Réinitialiser le statut
+    }
+  };
+
+  const handleFileInput = (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const file = e.target.files[0];
+      console.log("Fichier récupéré (clic) :", file);
+      setSelectedFile(file);
+      setUploadStatus(null);
+    }
+  };
+
+  const triggerFileInput = () => {
+    fileInputRef.current.click();
+  };
+
+  const handleUpload = async () => {
+    if (!selectedFile) return;
+
+    setIsUploading(true);
+    setUploadStatus(null);
+
+    const formData = new FormData();
+    formData.append("file", selectedFile);
+
+    try {
+      const response = await fetch("http://localhost:8000/api/v1/prescriptions/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setUploadStatus({ type: "success", message: "Transmission réussie. En attente d'analyse..." });
+      } else {
+        setUploadStatus({ type: "error", message: "Erreur lors de l'envoi au serveur." });
+      }
+    } catch (error) {
+      setUploadStatus({ type: "error", message: "Serveur API injoignable." });
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col font-mono p-6">
+    <div className="flex flex-col min-h-screen p-6 font-mono">
       {/* HUD Header */}
-      <header className="flex items-center justify-between border-b border-brand-dimmed pb-4 mb-8">
+      <header className="flex items-center justify-between pb-4 mb-8 border-b border-brand-dimmed">
         <div className="flex items-center gap-3">
           <Hexagon className="text-brand-neon animate-pulse" size={32} />
           <div>
-            <h1 className="text-2xl font-bold text-slate-100 tracking-widest uppercase">MedChain</h1>
-            <p className="text-xs text-brand-neon uppercase tracking-widest opacity-80">Secured Control Room // UTXO Engine</p>
+            <h1 className="text-2xl font-bold tracking-widest uppercase text-slate-100">MedChain</h1>
+            <p className="text-xs tracking-widest uppercase text-brand-neon opacity-80">Secured Control Room // UTXO Engine</p>
           </div>
         </div>
         
-        <div className="flex items-center gap-2 text-xs border border-brand-dimmed px-3 py-1 rounded bg-brand-slate/50 shadow-neon">
+        <div className="flex items-center gap-2 px-3 py-1 text-xs border rounded border-brand-dimmed bg-brand-slate/50 shadow-neon">
           <Activity className="text-green-400" size={16} />
-          <span className="text-green-400">SYSTEM ONLINE</span>
+          <span className="text-green-400">SYSTEM ONLINE!!</span>
         </div>
       </header>
 
       {/* Main Grid */}
-      <main className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-6">
+      <main className="grid flex-1 grid-cols-1 gap-6 md:grid-cols-3">
         {/* Module d'Emission (Placeholder) */}
-        <div className="col-span-2 border border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm rounded-lg p-6 shadow-neon relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-brand-neon to-transparent opacity-50"></div>
-          <h2 className="text-lg text-brand-neon mb-4 border-b border-brand-dimmed/50 pb-2 flex items-center gap-2">
+        <div className="relative col-span-2 p-6 overflow-hidden border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon">
+          <div className="absolute top-0 left-0 w-full h-1 opacity-50 bg-gradient-to-r from-transparent via-brand-neon to-transparent"></div>
+          <h2 className="flex items-center gap-2 pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">
             <ShieldCheck size={20} />
             SCANNER D'ORDONNANCE EN ATTENTE
           </h2>
-          <div className="flex items-center justify-center h-64 border-2 border-dashed border-brand-dimmed/30 rounded bg-brand-slate/30 text-slate-500">
-            [ ZONE DE DROP SÉCURISÉE ]
+          <div 
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onClick={triggerFileInput}
+            className={`flex flex-col items-center justify-center h-64 border-2 border-dashed rounded transition-colors duration-200 cursor-pointer ${
+              isDragging ? 'border-brand-neon bg-brand-neon/10 text-brand-neon' : 'border-brand-dimmed/30 bg-brand-slate/30 text-slate-500'
+            }`}
+          >
+            <input 
+              type="file" 
+              ref={fileInputRef} 
+              onChange={handleFileInput} 
+              className="hidden" 
+              accept="image/*,application/pdf" 
+            />
+            {selectedFile ? (
+              <span className="font-bold text-brand-neon">Fichier prêt : {selectedFile.name}</span>
+            ) : (
+              <span>[ GLISSEZ-DÉPOSEZ L'ORDONNANCE OU CLIQUEZ ICI !!!!]</span>
+            )}
           </div>
+          
+          {/* Actions d'upload */}
+          {selectedFile && (
+            <div className="flex flex-col items-center gap-4 mt-6">
+              <button
+                onClick={handleUpload}
+                disabled={isUploading}
+                className={`px-6 py-2 border rounded font-bold uppercase tracking-widest transition-all ${
+                  isUploading
+                    ? 'border-brand-dimmed text-brand-dimmed cursor-not-allowed'
+                    : 'border-brand-neon text-brand-neon hover:bg-brand-neon hover:text-brand-dark shadow-neon'
+                }`}
+              >
+                {isUploading ? 'Transmission...' : 'Initier le scan'}
+              </button>
+              {uploadStatus && (
+                <p className={`text-sm ${uploadStatus.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+                  {uploadStatus.message}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Module Status Blockchain (Placeholder) */}
-        <div className="border border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm rounded-lg p-6 shadow-neon flex flex-col">
-          <h2 className="text-lg text-brand-neon mb-4 border-b border-brand-dimmed/50 pb-2">
+        <div className="flex flex-col p-6 border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon">
+          <h2 className="pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">
             STATUT BLOCKCHAIN
           </h2>
-          <div className="flex-1 flex flex-col gap-4 text-sm">
+          <div className="flex flex-col flex-1 gap-4 text-sm">
             <div className="flex justify-between"><span className="text-slate-400">Node Status:</span><span className="text-green-400">Awaiting Sync</span></div>
-            <div className="flex justify-between"><span className="text-slate-400">Last Merkle Root:</span><span className="text-slate-500 font-mono">0x000...000</span></div>
-            <div className="flex justify-between"><span className="text-slate-400">Active UTXOs:</span><span className="text-brand-neon font-bold">0</span></div>
+            <div className="flex justify-between"><span className="text-slate-400">Last Merkle Root:</span><span className="font-mono text-slate-500">0x000...000</span></div>
+            <div className="flex justify-between"><span className="text-slate-400">Active UTXOs:</span><span className="font-bold text-brand-neon">0</span></div>
           </div>
         </div>
       </main>

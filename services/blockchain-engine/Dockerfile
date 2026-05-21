@@ -17,7 +17,7 @@ COPY ./services/blockchain-engine/requirements.txt .
 # On copie aussi le module partagé
 COPY ./services/shared /build/shared
 RUN pip install --no-cache-dir -r requirements.txt && \
-    pip install -e /build/shared
+    pip install /build/shared
 
 # Stage 2: Runner
 FROM python:3.12-slim
@@ -33,7 +33,6 @@ WORKDIR /app
 
 # Copie depuis le builder
 COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /build/shared /app/shared
 COPY ./services/blockchain-engine /app
 
 RUN chown -R medchain:medchain /app

@@ -1,0 +1,66 @@
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+import aio_pika
+
+from src.core.config import settings
+from medchain_shared.utils.logger import setup_logger
+from medchain_shared.utils.middlewares import CorrelationIdMiddleware
+from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
+
+from src.infrastructure.repositories.mock_utxo_repository import MockUTXORepository
+from src.application.use_cases.mint_utxos import MintUTXOsUseCase
+
+logger = setup_logger("blockchain-engine", settings.log_level)
+
+utxo_repo = MockUTXORepository()
+mint_use_case = MintUTXOsUseCase(utxo_repository=utxo_repo)
+
+async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage):
+    async with message.process(ignore_processed=True):
+        try:
+            logger.info("Événement reçu dans blockchain-engine")
+            body = json.loads(message.body.decode('utf-8'))
+            prescription_id = body.get("prescription_id")
+            medications = body.get("medications", [])
+            
+            if not prescription_id or not medications:
+                logger.error("Payload invalide reçu.")
+                await message.nack(requeue=False)
+                return
+
+            utxos, merkle_root = await mint_use_case.execute(prescription_id, medications)
+            logger.info(f"Minting terminé avec succès. UTXOs générés: {len(utxos)}, Merkle Root: {merkle_root}")
+            await message.ack()
+        except Exception:
+            logger.error("Erreur critique. Envoi vers DLQ.", exc_info=True)
+            await message.nack(requeue=False)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Démarrage du Blockchain Engine et connexion à RabbitMQ...")
+    connection = await aio_pika.connect_robust(settings.rabbitmq_url)
+    channel = await connection.channel()
+    app.state.amqp_channel = channel
+
+    # Configuration de la queue et abonnement
+    queue = await setup_rabbitmq_queue(
+        channel=channel,
+        queue_name="queue.blockchain.minting",
+        routing_keys=["prescription.scanned.success"]
+    )
+    task = asyncio.create_task(queue.consume(on_message_received))
+    
+    yield
+    
+    logger.info("Fermeture de la connexion RabbitMQ...")
+    task.cancel()
+    await connection.close()
+
+app = FastAPI(title="MedChain Blockchain Engine", lifespan=lifespan)
+app.add_middleware(CorrelationIdMiddleware)
+
+@app.get("/health", tags=["System"])
+async def health_check():
+    return {"status": "healthy", "service": "blockchain-engine"}
