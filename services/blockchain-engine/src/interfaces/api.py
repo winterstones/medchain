@@ -5,7 +5,7 @@ from fastapi import FastAPI
 import aio_pika
 
 from src.core.config import settings
-from medchain_shared.utils.logger import setup_logger
+from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
 from medchain_shared.utils.middlewares import CorrelationIdMiddleware
 from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
 
@@ -17,10 +17,14 @@ logger = setup_logger("blockchain-engine", settings.log_level)
 utxo_repo = MockUTXORepository()
 mint_use_case = MintUTXOsUseCase(utxo_repository=utxo_repo)
 
-async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage):
+async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, channel: aio_pika.abc.AbstractChannel):
     async with message.process(ignore_processed=True):
         try:
-            logger.info("Événement reçu dans blockchain-engine")
+            correlation_id = message.correlation_id
+            if correlation_id:
+                correlation_id_ctx.set(correlation_id)
+                
+            logger.info(f"🔗 Événement reçu dans blockchain-engine (Correlation ID: {correlation_id})")
             body = json.loads(message.body.decode('utf-8'))
             prescription_id = body.get("prescription_id")
             medications = body.get("medications", [])
@@ -32,9 +36,25 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage):
 
             utxos, merkle_root = await mint_use_case.execute(prescription_id, medications)
             logger.info(f"Minting terminé avec succès. UTXOs générés: {len(utxos)}, Merkle Root: {merkle_root}")
+            
+            # Publication de l'événement final pour le WebSocket
+            exchange = await channel.get_exchange("medchain.topic.exchange")
+            response_payload = {
+                "prescription_id": prescription_id,
+                "merkle_root": merkle_root,
+                "utxos_count": len(utxos),
+                "status": "completed"
+            }
+            
+            response_message = aio_pika.Message(
+                body=json.dumps(response_payload).encode(),
+                correlation_id=correlation_id
+            )
+            await exchange.publish(response_message, routing_key="utxo.token.issued")
+            
             await message.ack()
-        except Exception:
-            logger.error("Erreur critique. Envoi vers DLQ.", exc_info=True)
+        except Exception as e:
+            logger.error(f"Erreur critique. Envoi vers DLQ. {str(e)}", exc_info=True)
             await message.nack(requeue=False)
 
 @asynccontextmanager
@@ -50,12 +70,15 @@ async def lifespan(app: FastAPI):
         queue_name="queue.blockchain.minting",
         routing_keys=["prescription.scanned.success"]
     )
-    task = asyncio.create_task(queue.consume(on_message_received))
+    
+    async def process_message(msg: aio_pika.abc.AbstractIncomingMessage):
+        await on_message_received(msg, channel)
+        
+    await queue.consume(process_message)
     
     yield
     
     logger.info("Fermeture de la connexion RabbitMQ...")
-    task.cancel()
     await connection.close()
 
 app = FastAPI(title="MedChain Blockchain Engine", lifespan=lifespan)

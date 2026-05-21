@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     # AI & OCR
     ai_ocr_port: int = 8002
     llm_provider_url: str = "http://ollama:11434"
-    llm_model_name: str = "qwen2.5:latest"
+    llm_model_name: str = "llama3.2-vision:latest"
     ocr_language: str = "fr"
 
     @property

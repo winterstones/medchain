@@ -1,13 +1,36 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, Depends, UploadFile, File
+from fastapi import FastAPI, Request, Depends, UploadFile, File, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 import aio_pika
+import asyncio
+import json
+import uuid
+import base64
 
 from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
-from medchain_shared.utils.middlewares import CorrelationIdMiddleware
+from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
 
 logger = setup_logger("api-gateway", settings.log_level)
+
+# --- Gestionnaire de WebSockets ---
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: dict[str, WebSocket] = {}
+
+    async def connect(self, websocket: WebSocket, correlation_id: str):
+        await websocket.accept()
+        self.active_connections[correlation_id] = websocket
+
+    def disconnect(self, correlation_id: str):
+        if correlation_id in self.active_connections:
+            del self.active_connections[correlation_id]
+
+    async def send_message(self, message: dict, correlation_id: str):
+        if correlation_id in self.active_connections:
+            await self.active_connections[correlation_id].send_json(message)
+
+manager = ConnectionManager()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -15,6 +38,26 @@ async def lifespan(app: FastAPI):
     connection = await aio_pika.connect_robust(settings.rabbitmq_url)
     channel = await connection.channel()
     app.state.amqp_channel = channel
+
+    # Consommateur RabbitMQ global pour les WebSockets
+    async def websocket_message_consumer(message: aio_pika.abc.AbstractIncomingMessage):
+        async with message.process():
+            correlation_id = message.correlation_id
+            # Si un utilisateur a une page ouverte avec ce correlation_id
+            if correlation_id and correlation_id in manager.active_connections:
+                try:
+                    payload = json.loads(message.body.decode("utf-8"))
+                    payload["event"] = message.routing_key  # Informe React de l'étape en cours
+                    await manager.send_message(payload, correlation_id)
+                except Exception as e:
+                    logger.error(f"Erreur de dispatch WebSocket: {e}")
+
+    queue = await setup_rabbitmq_queue(
+        channel=channel,
+        queue_name="queue.apigateway.websockets",
+        routing_keys=["prescription.scanned.*", "utxo.token.*"]
+    )
+    await queue.consume(websocket_message_consumer)
     
     yield  # Application tourne ici
     
@@ -31,7 +74,15 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["X-Correlation-ID"]
 )
-app.add_middleware(CorrelationIdMiddleware)
+
+# Middleware sécurisé : s'applique uniquement au HTTP (laisse passer les WebSockets)
+@app.middleware("http")
+async def safe_correlation_id_middleware(request: Request, call_next):
+    corr_id = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    correlation_id_ctx.set(corr_id)
+    response = await call_next(request)
+    response.headers["X-Correlation-ID"] = corr_id
+    return response
 
 async def get_amqp_channel(request: Request) -> aio_pika.abc.AbstractChannel:
     return request.app.state.amqp_channel
@@ -40,14 +91,24 @@ async def get_amqp_channel(request: Request) -> aio_pika.abc.AbstractChannel:
 async def health_check():
     return {"status": "healthy", "service": "api-gateway"}
 
-import json
-import uuid
-import base64
+@app.websocket("/ws/status/{correlation_id}")
+async def websocket_endpoint(websocket: WebSocket, correlation_id: str):
+    await manager.connect(websocket, correlation_id)
+    try:
+        while True:
+            await websocket.receive_text()  # Garde la connexion ouverte
+    except WebSocketDisconnect:
+        manager.disconnect(correlation_id)
 
 @app.post("/api/v1/prescriptions/upload", status_code=202, tags=["Prescriptions"])
 async def upload_prescription(file: UploadFile = File(...), channel: aio_pika.abc.AbstractChannel = Depends(get_amqp_channel)):
     logger.info(f"Réception du fichier {file.filename}")
+    
+    # Contournement de l'isolation des ContextVars dans FastAPI
     current_id = correlation_id_ctx.get()
+    if not current_id:
+        current_id = str(uuid.uuid4())
+        correlation_id_ctx.set(current_id)
     
     # 1. Lecture du fichier et encodage en Base64
     file_bytes = await file.read()
