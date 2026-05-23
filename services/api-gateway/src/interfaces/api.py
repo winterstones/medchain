@@ -8,6 +8,7 @@ import json
 import uuid
 import base64
 import os
+import httpx
 
 from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
@@ -203,3 +204,43 @@ async def mock_mint_prescription(channel: aio_pika.abc.AbstractChannel = Depends
     
     logger.info(f"Mock event published for prescription_id: {prescription_id}")
     return {"status": "minting_started", "prescription_id": prescription_id, "medications": mock_payload["medications"]}
+
+# --- Reverse Proxy vers le Blockchain Engine ---
+
+BLOCKCHAIN_ENGINE_URL = "http://blockchain-engine:8000"
+
+@app.get("/api/v1/utxos/{prescription_id}", tags=["Blockchain Proxy"])
+async def proxy_get_utxos(prescription_id: str):
+    """
+    Relais vers le moteur blockchain pour récupérer les UTXOs.
+    """
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.get(f"{BLOCKCHAIN_ENGINE_URL}/api/v1/utxos/{prescription_id}")
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=response.text)
+            return response.json()
+        except httpx.RequestError as e:
+            logger.error(f"Erreur de communication avec le blockchain-engine: {e}")
+            raise HTTPException(status_code=503, detail="Blockchain engine indisponible")
+
+@app.post("/api/v1/utxos/spend", tags=["Blockchain Proxy"])
+async def proxy_spend_utxos(request: Request):
+    """
+    Relais vers le moteur blockchain pour dépenser les UTXOs.
+    """
+    payload = await request.json()
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.post(f"{BLOCKCHAIN_ENGINE_URL}/api/v1/utxos/spend", json=payload)
+            if response.status_code != 200:
+                # Si erreur (ex: Double Spend), on renvoie l'erreur originale
+                try:
+                    detail = response.json().get("detail", response.text)
+                except:
+                    detail = response.text
+                raise HTTPException(status_code=response.status_code, detail=detail)
+            return response.json()
+        except httpx.RequestError as e:
+            logger.error(f"Erreur de communication avec le blockchain-engine: {e}")
+            raise HTTPException(status_code=503, detail="Blockchain engine indisponible")

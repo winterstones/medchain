@@ -162,9 +162,14 @@ services:
       retries: 3
 
   # Service utilitaire invisible pour simuler un pre-build/sync du dossier shared si besoin
+  # On l'utilise aussi pour s'assurer que les volumes ont les bonnes permissions (chmod 777)
+  # car les conteneurs (ex: blockchain-engine) tournent avec des utilisateurs non-root
   shared-volume-setup:
     image: alpine:latest
-    command: ["echo", "Shared dependencies ready."]
+    volumes:
+      - shared_payloads:/shared_payloads
+      - blockchain_data:/data
+    command: ["sh", "-c", "chmod 777 /shared_payloads /data && echo 'Shared dependencies and volumes ready.'"]
 
 networks:
   medchain_net:
