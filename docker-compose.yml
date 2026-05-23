@@ -123,14 +123,8 @@ services:
       - medchain_net
     restart: unless-stopped
     logging: *default-logging
-    # Décommenter en production / machine avec GPU pour l'accélération matérielle
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+    # Pour activer l'accélération matérielle (GPU NVIDIA), 
+    # utilisez le fichier d'override : docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 30s

@@ -1,0 +1,14 @@
+
+
+# Ce fichier est une extension (override) pour activer l'accélération GPU NVIDIA.
+# Utilisation : docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

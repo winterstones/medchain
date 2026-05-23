@@ -11,20 +11,23 @@ from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
 from medchain_shared.utils.middlewares import CorrelationIdMiddleware
 from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
+from src.application.ports.document_analyzer import DocumentAnalyzerPort
 
 from src.infrastructure.providers.ollama_analyzer import OllamaAnalyzer
 from src.infrastructure.providers.tesseract_analyzer import TesseractAnalyzer
-from src.infrastructure.providers.resilient_analyzer import ResilientDocumentAnalyzer
+from src.infrastructure.providers.smart_router_analyzer import SmartRouterAnalyzer
 
 logger = setup_logger("ai-ocr-service", settings.log_level)
 
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024  # Limite de 10 Mo pour éviter les OOM
 
 # Initialisation de l'analyseur composite
-document_analyzer = ResilientDocumentAnalyzer(
-    primary=OllamaAnalyzer(),
-    fallback=TesseractAnalyzer()
-)
+def get_analyzer() -> DocumentAnalyzerPort:
+    ollama = OllamaAnalyzer()
+    tesseract = TesseractAnalyzer()
+    return SmartRouterAnalyzer(primary=tesseract, fallback=ollama)
+
+document_analyzer = get_analyzer()
 
 def convert_pdf_to_base64_image(pdf_bytes: bytes) -> str:
     """Convertit la première page d'un PDF en image PNG encodée en Base64."""

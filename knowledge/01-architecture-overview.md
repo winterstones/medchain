@@ -21,8 +21,8 @@ Le `blockchain-engine` ne stocke jamais de données médicales en clair.
 Dès l'émission d'une ordonnance, les données extraites sont hachées avec `SHA3-512` en y ajoutant un *nonce* cryptographique (pour contrer les attaques par dictionnaire ou Rainbow Tables sur des molécules connues). 
 Seul l'empreinte de la molécule et du patient transite dans les événements UTXO.
 
-## 4. Abstraction des Fournisseurs d'IA (Providers)
-Le service d'IA utilise un pattern *Strategy/Adapter* :
-- Une interface générique de structuration de texte est définie.
-- Actuellement, `ollama_provider.py` implémente cette interface pour utiliser des modèles locaux de façon souveraine.
-- Permet un basculement instantané vers un autre LLM (ex: Gemini/OpenAI en mode fallback si autorisé, ou un futur modèle multimodal).
+## 4. Smart Routing (OCR-First)
+Pour optimiser les performances, l'analyse documentaire utilise un routeur intelligent :
+- **Primary (Tesseract + OpenCV)** : L'image est d'abord traitée par un OCR classique. Si c'est une ordonnance typée à l'ordinateur, l'extraction est quasi-instantanée.
+- **Fallback (Ollama LLaVA)** : Si l'OCR échoue à extraire du sens (texte très court ou aucun médicament détecté dans le dictionnaire médical), l'image est envoyée à l'IA multimodale de vision, qui est experte pour déchiffrer les écritures manuscrites cursives des médecins.
+- **Guardrails** : Dans tous les cas, le résultat final passe par RapidFuzz pour corriger les erreurs de syntaxe de l'IA ou de l'OCR en les comparant à une liste de médicaments connus.
