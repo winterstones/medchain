@@ -5,6 +5,7 @@ from typing import Dict, Any
 
 from src.application.ports.document_analyzer import DocumentAnalyzerPort
 from src.core.config import settings
+from src.infrastructure.providers.text_correction import correct_medication_name
 
 logger = logging.getLogger("ai-ocr-service")
 
@@ -47,7 +48,15 @@ class OllamaAnalyzer(DocumentAnalyzerPort):
             cleaned = raw_response.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
                 
             try:
-                return json.loads(cleaned)
+                data = json.loads(cleaned)
+                
+                # --- Guardrail: Correction des noms via RapidFuzz ---
+                if "medications" in data and isinstance(data["medications"], list):
+                    for med in data["medications"]:
+                        if "molecule" in med:
+                            med["molecule"] = correct_medication_name(med["molecule"])
+                
+                return data
             except json.JSONDecodeError as e:
                 logger.error(f"Le LLM a retourné un JSON invalide: {str(e)}")
                 raise ValueError("LLM JSON Generation Failed")

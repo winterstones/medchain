@@ -7,6 +7,8 @@ import pytesseract
 from typing import Dict, Any
 
 from src.application.ports.document_analyzer import DocumentAnalyzerPort
+from src.infrastructure.providers.image_preprocessing import enhance_image_for_ocr
+from src.infrastructure.providers.text_correction import extract_medications_from_text
 
 logger = logging.getLogger("ai-ocr-service")
 
@@ -19,9 +21,16 @@ class TesseractAnalyzer(DocumentAnalyzerPort):
     def _extract_sync(self, image_base64: str) -> Dict[str, Any]:
         try:
             image_data = base64.b64decode(image_base64)
-            image = Image.open(io.BytesIO(image_data))
-            text = pytesseract.image_to_string(image, lang="fra")
-            return {"raw_text": text.strip(), "medications": []}
+            # Preprocessing via OpenCV
+            enhanced_data = enhance_image_for_ocr(image_data)
+            
+            image = Image.open(io.BytesIO(enhanced_data))
+            text = pytesseract.image_to_string(image, lang="fra", config="--oem 3 --psm 6")
+            
+            # Postprocessing via Rapidfuzz
+            medications = extract_medications_from_text(text)
+            
+            return {"raw_text": text.strip(), "medications": medications}
         except Exception as e:
             logger.error(f"Erreur fatale du Fallback Tesseract: {e}")
             return {"raw_text": "Impossible d'extraire le texte du document.", "medications": []}
