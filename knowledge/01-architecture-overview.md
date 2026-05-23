@@ -1,12 +1,12 @@
 # Décision Architecturale : Vue d'Ensemble & Structuration
 
 ## 1. Architecture Hexagonale (Ports & Adapters)
-Pour garantir la pérennité et la testabilité du code, les microservices backend (notamment `blockchain-engine` et `ai-ocr-service`) suivent une architecture hexagonale stricte.
+Pour garantir la pérennité et la testabilité du code, les microservices backend (notamment `blockchain-engine`, `ai-ocr-service` et `verification-service`) suivent une architecture hexagonale stricte dans leur organisation de dossiers.
 
-- **Domain** : Contient les règles métier pures (ex: validation d'un UTXO, création du Merkle Tree). Ne dépend d'aucune librairie externe comme FastAPI ou SQLAlchemy.
-- **Application** : Orchestre les cas d'usage (Use Cases) en utilisant les entités du domaine.
-- **Infrastructure** : Implémente les interfaces définies par l'application (ex: connexion à la base de données, client RabbitMQ, fournisseurs IA).
-- **Interfaces** : Couche d'exposition HTTP/WebSocket (FastAPI).
+- **Domain** (`src/domain/`) : Contient les règles métier pures. Ne dépend d'aucune librairie externe.
+- **Application & Ports** (`src/application/`) : Orchestre les cas d'usage et définit les contrats (interfaces/ports) attendus par le domaine.
+- **Infrastructure** (`src/infrastructure/`) : Implémente les interfaces de l'application (ex: connexion BD, client RabbitMQ, fournisseurs IA comme Ollama/Tesseract).
+- **Interfaces** (`src/interfaces/`) : Couche d'exposition HTTP/WebSocket (ex: FastAPI) qui consomme l'infrastructure et l'application. Cette structure est strictement respectée pour éviter les dépendances circulaires et l'Import Hell.
 
 ## 2. Fusion de l'OCR et de l'IA (Document Intelligence)
 Initialement prévus comme deux services distincts, l'OCR et l'IA ont été fusionnés dans le `ai-ocr-service`.
