@@ -1,5 +1,12 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-backend-base: &backend-base
   restart: unless-stopped
+  logging: *default-logging
   networks:
     - medchain_net
   depends_on:
@@ -21,6 +28,7 @@ services:
     networks:
       - medchain_net
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:80"]
       interval: 30s
@@ -73,8 +81,12 @@ services:
       dockerfile: ./services/ai-ocr-service/Dockerfile
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
-      - LLM_PROVIDER_URL=http://ollama:11434
+      - LLM_PROVIDER_URL=${LLM_PROVIDER_URL:-http://ollama:11434}
     depends_on:
+      shared-volume-setup:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
       ollama:
         condition: service_healthy
     healthcheck:
@@ -93,6 +105,11 @@ services:
       dockerfile: ./services/verification-service/Dockerfile
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   # -------------------------------------
   # 5. OLLAMA (Local LLM Provider)
@@ -105,14 +122,15 @@ services:
     networks:
       - medchain_net
     restart: unless-stopped
+    logging: *default-logging
     # Décommenter en production / machine avec GPU pour l'accélération matérielle
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: 1
-    #           capabilities: [gpu]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 30s
@@ -136,6 +154,7 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 30s

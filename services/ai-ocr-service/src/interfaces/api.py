@@ -6,51 +6,31 @@ import fitz  # PyMuPDF
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 import aio_pika
-import httpx
 
 from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
 from medchain_shared.utils.middlewares import CorrelationIdMiddleware
 from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
 
+from src.infrastructure.providers.ollama_analyzer import OllamaAnalyzer
+from src.infrastructure.providers.tesseract_analyzer import TesseractAnalyzer
+from src.infrastructure.providers.resilient_analyzer import ResilientDocumentAnalyzer
+
 logger = setup_logger("ai-ocr-service", settings.log_level)
 
-async def extract_medications_with_vlm(image_base64: str) -> dict:
-    """Appelle l'API Ollama locale avec un modèle Vision pour analyser l'image directement."""
-    prompt = f"""
-    Tu es un expert médical. Lis attentivement cette ordonnance médicale fournie en image.
-    L'ordonnance peut être entièrement manuscrite, tapée à l'ordinateur (texte imprimé), ou un mélange des deux.
-    Extrais le texte brut que tu arrives à lire, ainsi que la liste des médicaments prescrits.
-    Réponds UNIQUEMENT avec un objet JSON valide ayant la structure suivante :
-    {{
-        "raw_text": "Le texte complet lu sur l'ordonnance...",
-        "medications": [
-            {{"molecule": "Nom du médicament", "quantity": entier}}
-        ]
-    }}
-    Si aucun médicament n'est clairement identifiable, renvoie un tableau vide pour "medications".
-    Si la quantité n'est pas spécifiée, utilise 1.
-    """
-    
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            f"{settings.llm_provider_url}/api/generate",
-            json={
-                "model": settings.llm_model_name,
-                "prompt": prompt,
-                "images": [image_base64],  # Ollama prend directement l'image
-                "format": "json",  # Force Ollama à générer du JSON strict
-                "stream": False
-            },
-            timeout=180.0  # L'inférence visuelle prend un peu plus de temps
-        )
-        response.raise_for_status()
-        data = response.json()
-        result = json.loads(data["response"])
-        return result
+MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024  # Limite de 10 Mo pour éviter les OOM
+
+# Initialisation de l'analyseur composite
+document_analyzer = ResilientDocumentAnalyzer(
+    primary=OllamaAnalyzer(),
+    fallback=TesseractAnalyzer()
+)
 
 def convert_pdf_to_base64_image(pdf_bytes: bytes) -> str:
     """Convertit la première page d'un PDF en image PNG encodée en Base64."""
+    if len(pdf_bytes) > MAX_PDF_SIZE_BYTES:
+        raise ValueError(f"Fichier PDF trop lourd. Max autorisé: {MAX_PDF_SIZE_BYTES / 1024 / 1024} Mo")
+        
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     page = doc.load_page(0)
     pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))  # Zoom 2x pour une meilleure qualité de lecture IA
@@ -78,17 +58,13 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             else:
                 file_base64 = payload["file_data"]
             
-            # 2. Analyse Multimodale (Vision LLM)
-            logger.info(f"👁️ Début de l'analyse multimodale avec {settings.llm_model_name}...")
-            try:
-                result = await extract_medications_with_vlm(file_base64)
-                medications = result.get("medications", [])
-                extracted_text = result.get("raw_text", "Aucun texte détecté sur l'image.")
-                logger.info(f"✅ Analyse IA terminée. Médicaments trouvés: {medications}")
-            except Exception as e:
-                logger.error(f"Erreur lors de l'appel à Ollama: {e}")
-                medications = [] # Fallback de sécurité
-                extracted_text = "Erreur lors de l'analyse visuelle par le modèle."
+            # 2. Analyse du document via l'orchestrateur résilient
+            logger.info("👁️ Début de l'analyse du document...")
+            result = await document_analyzer.analyze(file_base64)
+            
+            medications = result.get("medications", [])
+            extracted_text = result.get("raw_text", "Aucun texte détecté.")
+            logger.info(f"✅ Analyse terminée. Médicaments trouvés: {medications}")
 
             scanned_payload = {
                 "prescription_id": str(uuid.uuid4()),
