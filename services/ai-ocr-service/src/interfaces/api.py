@@ -2,6 +2,7 @@ import asyncio
 import json
 import uuid
 import base64
+import os
 import fitz  # PyMuPDF
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -53,13 +54,22 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             payload = json.loads(message.body.decode())
             content_type = payload.get("content_type", "")
             
-            # 1.5 Vérification si c'est un PDF
+            # 1.5 Claim Check: Lecture depuis le volume partagé
+            file_path = payload.get("file_path")
+            if not file_path or not os.path.exists(file_path):
+                raise FileNotFoundError(f"Fichier introuvable sur le volume partagé: {file_path}")
+                
+            def read_file_sync(path: str) -> bytes:
+                with open(path, "rb") as f:
+                    return f.read()
+                    
+            raw_bytes = await asyncio.to_thread(read_file_sync, file_path)
+            
             if "pdf" in content_type.lower() or payload.get("filename", "").lower().endswith(".pdf"):
                 logger.info("📄 Document PDF détecté. Conversion de la première page en image...")
-                pdf_bytes = base64.b64decode(payload["file_data"])
-                file_base64 = await asyncio.to_thread(convert_pdf_to_base64_image, pdf_bytes)
+                file_base64 = await asyncio.to_thread(convert_pdf_to_base64_image, raw_bytes)
             else:
-                file_base64 = payload["file_data"]
+                file_base64 = base64.b64encode(raw_bytes).decode("utf-8")
             
             # 2. Analyse du document via l'orchestrateur résilient
             logger.info("👁️ Début de l'analyse du document...")
@@ -88,6 +98,16 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
         except Exception as e:
             logger.error(f"❌ Erreur critique lors de l'OCR : {str(e)}", exc_info=True)
             await message.nack(requeue=False)
+        finally:
+            # Nettoyage : Suppression du fichier physique (Claim Check Pattern)
+            try:
+                payload = json.loads(message.body.decode())
+                file_path = payload.get("file_path")
+                if file_path and os.path.exists(file_path):
+                    os.remove(file_path)
+                    logger.info(f"🧹 Fichier nettoyé du volume partagé : {file_path}")
+            except Exception as e:
+                logger.warning(f"⚠️ Impossible de supprimer le fichier {payload.get('file_path', 'inconnu')}: {e}")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

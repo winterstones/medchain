@@ -9,12 +9,12 @@ from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
 from medchain_shared.utils.middlewares import CorrelationIdMiddleware
 from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
 
-from src.infrastructure.repositories.mock_utxo_repository import MockUTXORepository
+from src.infrastructure.repositories.sqlite_utxo_repository import SQLiteUTXORepository
 from src.application.use_cases.mint_utxos import MintUTXOsUseCase
 
 logger = setup_logger("blockchain-engine", settings.log_level)
 
-utxo_repo = MockUTXORepository()
+utxo_repo = SQLiteUTXORepository()
 mint_use_case = MintUTXOsUseCase(utxo_repository=utxo_repo)
 
 async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, channel: aio_pika.abc.AbstractChannel):
@@ -59,7 +59,8 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Démarrage du Blockchain Engine et connexion à RabbitMQ...")
+    logger.info("Démarrage du Blockchain Engine, setup SQLite et connexion à RabbitMQ...")
+    await utxo_repo.setup()
     connection = await aio_pika.connect_robust(settings.rabbitmq_url)
     channel = await connection.channel()
     app.state.amqp_channel = channel

@@ -7,6 +7,7 @@ import asyncio
 import json
 import uuid
 import base64
+import os
 
 from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
@@ -130,14 +131,28 @@ async def upload_prescription(
         current_id = str(uuid.uuid4())
         correlation_id_ctx.set(current_id)
     
-    # 1. Lecture du fichier et encodage en Base64
+    # 1. Lecture du fichier et sauvegarde sur le volume partagé (Claim Check Pattern)
     file_bytes = await file.read()
-    file_base64 = base64.b64encode(file_bytes).decode("utf-8")
     
+    # On crée le dossier s'il n'existe pas
+    shared_dir = "/shared_payloads"
+    os.makedirs(shared_dir, exist_ok=True)
+    
+    # On sauvegarde le fichier
+    file_ext = file.filename.split(".")[-1] if "." in file.filename else "bin"
+    file_path = os.path.join(shared_dir, f"{current_id}.{file_ext}")
+    
+    def save_file_sync(data: bytes, path: str):
+        with open(path, "wb") as f:
+            f.write(data)
+            
+    await asyncio.to_thread(save_file_sync, file_bytes, file_path)
+    
+    # Le payload est désormais ultra-léger
     payload = {
         "filename": file.filename,
         "content_type": file.content_type,
-        "file_data": file_base64
+        "file_path": file_path
     }
     
     # 2. Déclaration de l'exchange Topic

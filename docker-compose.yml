@@ -48,6 +48,8 @@ services:
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
       - LOG_LEVEL=${LOG_LEVEL}
+    volumes:
+      - shared_payloads:/shared_payloads
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -65,6 +67,8 @@ services:
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
       - LOG_LEVEL=${LOG_LEVEL}
+    volumes:
+      - blockchain_data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -82,6 +86,8 @@ services:
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
       - LLM_PROVIDER_URL=${LLM_PROVIDER_URL:-http://ollama:11434}
+    volumes:
+      - shared_payloads:/shared_payloads
     depends_on:
       shared-volume-setup:
         condition: service_started
@@ -167,3 +173,5 @@ networks:
 volumes:
   ollama_data:
   rabbitmq_data:
+  blockchain_data:
+  shared_payloads:
