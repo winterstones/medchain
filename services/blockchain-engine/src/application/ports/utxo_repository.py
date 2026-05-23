@@ -10,3 +10,15 @@ class UTXORepository(ABC):
     @abstractmethod
     async def save_bulk(self, utxos: List[UTXOModel]) -> None:
         pass
+
+    @abstractmethod
+    async def get_by_prescription_id(self, prescription_id: str) -> List[UTXOModel]:
+        pass
+
+    @abstractmethod
+    async def get_by_ids(self, utxo_ids: List[str]) -> List[UTXOModel]:
+        pass
+
+    @abstractmethod
+    async def mark_as_spent(self, utxo_ids: List[str], spent_at_iso: str) -> int:
+        pass

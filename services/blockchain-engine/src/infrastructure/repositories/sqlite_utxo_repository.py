@@ -69,3 +69,56 @@ class SQLiteUTXORepository(UTXORepository):
                 await db.rollback()
                 logger.error(f"❌ Erreur lors de la sauvegarde SQLite : {str(e)}")
                 raise
+
+    def _row_to_model(self, row: tuple) -> UTXOModel:
+        # utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at
+        return UTXOModel(
+            utxo_id=row[0],
+            prescription_id=row[1],
+            molecule_hash=row[2],
+            quantity=row[3],
+            box_index=row[4],
+            nonce=row[5],
+            created_at=row[6], # Pydantic will parse ISO string
+            is_spent=bool(row[7]),
+            spent_at=row[8]
+        )
+
+    async def get_by_prescription_id(self, prescription_id: str) -> List[UTXOModel]:
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                "SELECT * FROM utxos WHERE prescription_id = ?", 
+                (prescription_id,)
+            )
+            rows = await cursor.fetchall()
+            return [self._row_to_model(row) for row in rows]
+
+    async def get_by_ids(self, utxo_ids: List[str]) -> List[UTXOModel]:
+        if not utxo_ids:
+            return []
+        
+        placeholders = ','.join('?' for _ in utxo_ids)
+        query = f"SELECT * FROM utxos WHERE utxo_id IN ({placeholders})"
+        
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(query, utxo_ids)
+            rows = await cursor.fetchall()
+            return [self._row_to_model(row) for row in rows]
+
+    async def mark_as_spent(self, utxo_ids: List[str], spent_at_iso: str) -> int:
+        if not utxo_ids:
+            return 0
+            
+        placeholders = ','.join('?' for _ in utxo_ids)
+        query = f"UPDATE utxos SET is_spent = 1, spent_at = ? WHERE utxo_id IN ({placeholders})"
+        params = [spent_at_iso] + utxo_ids
+        
+        async with aiosqlite.connect(self.db_path) as db:
+            try:
+                cursor = await db.execute(query, params)
+                await db.commit()
+                return cursor.rowcount
+            except Exception as e:
+                await db.rollback()
+                logger.error(f"❌ Erreur lors du marquage (is_spent) : {str(e)}")
+                raise

@@ -1,7 +1,9 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import List
 import aio_pika
 
 from src.core.config import settings
@@ -11,11 +13,18 @@ from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
 
 from src.infrastructure.repositories.sqlite_utxo_repository import SQLiteUTXORepository
 from src.application.use_cases.mint_utxos import MintUTXOsUseCase
+from src.application.use_cases.get_utxos import GetUTXOsUseCase
+from src.application.use_cases.spend_utxos import SpendUTXOsUseCase, DoubleSpendError, UTXONotFoundError
 
 logger = setup_logger("blockchain-engine", settings.log_level)
 
 utxo_repo = SQLiteUTXORepository()
 mint_use_case = MintUTXOsUseCase(utxo_repository=utxo_repo)
+get_utxos_use_case = GetUTXOsUseCase(utxo_repository=utxo_repo)
+spend_utxos_use_case = SpendUTXOsUseCase(utxo_repository=utxo_repo)
+
+class SpendRequest(BaseModel):
+    utxo_ids: List[str]
 
 async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, channel: aio_pika.abc.AbstractChannel):
     async with message.process(ignore_processed=True):
@@ -88,3 +97,31 @@ app.add_middleware(CorrelationIdMiddleware)
 @app.get("/health", tags=["System"])
 async def health_check():
     return {"status": "healthy", "service": "blockchain-engine"}
+
+@app.get("/api/v1/utxos/{prescription_id}", tags=["Blockchain"])
+async def get_prescription_utxos(prescription_id: str):
+    """
+    Récupère tous les UTXOs liés à une ordonnance.
+    Le pharmacien a besoin de récupérer le nonce et molecule_hash pour valider la délivrance.
+    """
+    utxos = await get_utxos_use_case.execute(prescription_id)
+    return {"prescription_id": prescription_id, "utxos": utxos}
+
+@app.post("/api/v1/utxos/spend", tags=["Blockchain"])
+async def spend_utxos(payload: SpendRequest):
+    """
+    Tente de "dépenser" un ou plusieurs UTXOs lors d'une délivrance en pharmacie.
+    Applique la protection Anti-Double Dépense.
+    """
+    try:
+        rows_updated = await spend_utxos_use_case.execute(payload.utxo_ids)
+        return {"status": "success", "message": f"{rows_updated} UTXOs brûlés avec succès"}
+    except DoubleSpendError as e:
+        logger.warning(f"Double-Spend évité: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except UTXONotFoundError as e:
+        logger.warning(f"UTXO introuvable: {e}")
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Erreur serveur lors du spend: {e}")
+        raise HTTPException(status_code=500, detail="Erreur interne de la blockchain")
