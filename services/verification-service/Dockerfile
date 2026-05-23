@@ -33,4 +33,4 @@ RUN chown -R medchain:medchain /app
 USER medchain
 
 EXPOSE 8000
-CMD ["uvicorn", "interfaces.api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "src.interfaces.api:app", "--host", "0.0.0.0", "--port", "8000"]
