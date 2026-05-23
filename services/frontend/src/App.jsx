@@ -133,8 +133,11 @@ function App() {
     }
   };
 
-  const handleSpendUtxos = async () => {
-    const unspentUtxos = pharmacistUtxos.filter(u => !u.is_spent).map(u => u.utxo_id);
+  const handleSpendUtxos = async (specificUtxoIds = null) => {
+    const unspentUtxos = specificUtxoIds 
+      ? specificUtxoIds 
+      : pharmacistUtxos.filter(u => !u.is_spent).map(u => u.utxo_id);
+      
     if (unspentUtxos.length === 0) return;
 
     setIsSpending(true);
@@ -318,12 +321,12 @@ function App() {
                 
                 {pharmacistUtxos.some(u => !u.is_spent) && (
                   <button 
-                    onClick={handleSpendUtxos}
+                    onClick={() => handleSpendUtxos()}
                     disabled={isSpending}
                     className="flex items-center gap-2 px-6 py-2 font-bold text-white transition-all bg-green-600 rounded shadow-lg hover:bg-green-500 hover:shadow-green-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Lock size={18} />
-                    {isSpending ? 'VALIDATION...' : 'DÉLIVRER TOUTES LES BOÎTES'}
+                    {isSpending ? 'VALIDATION...' : 'TOUT DÉLIVRER'}
                   </button>
                 )}
               </div>
@@ -359,6 +362,16 @@ function App() {
                         <p>{new Date(utxo.created_at).toLocaleDateString()}</p>
                       </div>
                     </div>
+                    
+                    {!utxo.is_spent && (
+                      <button 
+                        onClick={() => handleSpendUtxos([utxo.utxo_id])}
+                        disabled={isSpending}
+                        className="w-full py-2 mt-4 text-xs font-bold transition-colors border rounded text-slate-200 bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        Délivrer uniquement cette boîte
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
