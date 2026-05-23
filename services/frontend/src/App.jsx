@@ -25,6 +25,15 @@ function App() {
   const [pharmacistUtxos, setPharmacistUtxos] = useState([]);
   const [spendStatus, setSpendStatus] = useState(null); // { type: 'success' | 'error', message: '' }
   const [isSpending, setIsSpending] = useState(false);
+  const [authToken, setAuthToken] = useState(null);
+
+  // --- FETCH MOCK TOKEN ON MOUNT ---
+  useEffect(() => {
+    fetch("http://localhost:8000/api/v1/auth/mock-token")
+      .then(res => res.json())
+      .then(data => setAuthToken(data.access_token))
+      .catch(err => console.error("Erreur Auth:", err));
+  }, []);
 
   // --- HANDLERS DOCTEUR ---
   const handleDragEnter = (e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(true); };
@@ -58,6 +67,9 @@ function App() {
     try {
       const response = await fetch("http://localhost:8000/api/v1/prescriptions/upload", {
         method: "POST",
+        headers: {
+          "Authorization": `Bearer ${authToken}`
+        },
         body: formData,
       });
 

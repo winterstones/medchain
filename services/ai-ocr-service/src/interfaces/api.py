@@ -15,7 +15,7 @@ from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
 from src.application.ports.document_analyzer import DocumentAnalyzerPort
 
 from src.infrastructure.providers.ollama_analyzer import OllamaAnalyzer
-from src.infrastructure.providers.tesseract_analyzer import TesseractAnalyzer
+from src.infrastructure.providers.easyocr_analyzer import EasyOCRAnalyzer
 from src.infrastructure.providers.smart_router_analyzer import SmartRouterAnalyzer
 
 logger = setup_logger("ai-ocr-service", settings.log_level)
@@ -25,8 +25,8 @@ MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024  # Limite de 10 Mo pour éviter les OOM
 # Initialisation de l'analyseur composite
 def get_analyzer() -> DocumentAnalyzerPort:
     ollama = OllamaAnalyzer()
-    tesseract = TesseractAnalyzer()
-    return SmartRouterAnalyzer(primary=tesseract, fallback=ollama)
+    easyocr = EasyOCRAnalyzer()
+    return SmartRouterAnalyzer(primary=easyocr, fallback=ollama)
 
 document_analyzer = get_analyzer()
 

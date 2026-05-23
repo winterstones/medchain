@@ -25,7 +25,10 @@ class TesseractAnalyzer(DocumentAnalyzerPort):
             enhanced_data = enhance_image_for_ocr(image_data)
             
             image = Image.open(io.BytesIO(enhanced_data))
-            text = pytesseract.image_to_string(image, lang="fra", config="--oem 3 --psm 6")
+            # psm 3 = Fully automatic page segmentation (better for prescriptions with logos + text)
+            text = pytesseract.image_to_string(image, lang="fra+eng", config="--oem 3 --psm 3")
+            
+            logger.info(f"Tesseract raw text:\n{text}")
             
             # Postprocessing via Rapidfuzz
             medications = extract_medications_from_text(text)

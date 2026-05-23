@@ -5,7 +5,7 @@ from typing import Dict, Any
 
 from src.application.ports.document_analyzer import DocumentAnalyzerPort
 from src.core.config import settings
-from src.infrastructure.providers.text_correction import correct_medication_name
+from src.infrastructure.providers.text_correction import correct_medication_name, extract_medications_from_text
 
 logger = logging.getLogger("ai-ocr-service")
 
@@ -14,22 +14,21 @@ class OllamaAnalyzer(DocumentAnalyzerPort):
     
     async def analyze(self, image_base64: str) -> Dict[str, Any]:
         prompt = """
-        Tu es un expert médical spécialisé dans la transcription stricte d'ordonnances. Lis attentivement cette ordonnance.
-        L'ordonnance peut être entièrement manuscrite, tapée à l'ordinateur (texte imprimé), ou un mélange des deux.
-        RÈGLE ABSOLUE : Tu dois transcrire EXACTEMENT ce qui est écrit. N'invente AUCUN nom, AUCUNE date, AUCUN texte qui n'est pas explicitement visible sur l'image. Si l'image est illisible, laisse le texte vide.
-        Extrais le texte brut, ainsi que la liste des médicaments prescrits.
-        Réponds UNIQUEMENT avec un objet JSON valide ayant la structure suivante :
+        You are a medical expert transcribing prescriptions.
+        Extract all text visible in the image exactly as written.
+        Return ONLY a valid JSON object with the following structure:
         {
-            "raw_text": "Le texte complet lu sur l'ordonnance...",
+            "raw_text": "<all extracted text here>",
             "medications": [
-                {"molecule": "Nom du médicament", "quantity": entier}
+                {"molecule": "<actual name of the drug found>", "quantity": 1}
             ]
         }
-        Si aucun médicament n'est clairement identifiable, renvoie un tableau vide pour "medications".
-        Si la quantité n'est pas spécifiée, utilise 1.
+        CRITICAL: Do NOT output placeholder text like "Nom du médicament". Output the actual drug names you see (e.g., "Ibuprofen", "Paracetamol").
+        If you cannot find any drugs, return an empty list [] for "medications".
         """
         
-        async with httpx.AsyncClient() as client:
+        timeout = httpx.Timeout(600.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 f"{settings.llm_provider_url}/api/generate",
                 json={
@@ -39,8 +38,7 @@ class OllamaAnalyzer(DocumentAnalyzerPort):
                     "format": "json",
                     "stream": False,
                     "options": {"num_ctx": 1024}
-                },
-                timeout=120.0
+                }
             )
             response.raise_for_status()
             
@@ -51,11 +49,26 @@ class OllamaAnalyzer(DocumentAnalyzerPort):
                 data = json.loads(cleaned)
                 
                 # --- Guardrail: Correction des noms via RapidFuzz ---
-                if "medications" in data and isinstance(data["medications"], list):
-                    for med in data["medications"]:
-                        if "molecule" in med:
-                            med["molecule"] = correct_medication_name(med["molecule"])
+                medications = data.get("medications", [])
+                valid_meds = []
                 
+                if isinstance(medications, list):
+                    for med in medications:
+                        if "molecule" in med:
+                            # Ignorer les placeholders
+                            if "name of the drug" in med["molecule"].lower() or "nom du" in med["molecule"].lower():
+                                continue
+                            med["molecule"] = correct_medication_name(med["molecule"])
+                            valid_meds.append(med)
+                
+                # --- Guardrail 2: Si le LLM n'a pas su structurer le JSON, on cherche dans le texte brut ---
+                if not valid_meds and "raw_text" in data:
+                    logger.info("L'IA n'a pas structuré les médicaments. Extraction de secours depuis le texte brut...")
+                    valid_meds = extract_medications_from_text(data["raw_text"], score_cutoff=75)
+                
+                logger.info(f"🧠 Texte brut extrait par l'IA: {data.get('raw_text', '')}")
+                
+                data["medications"] = valid_meds
                 return data
             except json.JSONDecodeError as e:
                 logger.error(f"Le LLM a retourné un JSON invalide: {str(e)}")

@@ -17,7 +17,7 @@ class SmartRouterAnalyzer(DocumentAnalyzerPort):
         self.fallback = fallback
         
     async def analyze(self, image_base64: str) -> Dict[str, Any]:
-        logger.info("Tentative de lecture ultra-rapide via OCR (Tesseract)...")
+        logger.info("Tentative de lecture ultra-rapide via OCR (EasyOCR)...")
         try:
             result = await self.primary.analyze(image_base64)
             

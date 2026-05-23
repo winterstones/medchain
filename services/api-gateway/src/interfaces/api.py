@@ -9,6 +9,10 @@ import uuid
 import base64
 import os
 import httpx
+import time
+import jwt
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import serialization
 
 from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
@@ -108,6 +112,32 @@ async def get_amqp_channel(request: Request) -> aio_pika.abc.AbstractChannel:
 @app.get("/health", tags=["System"])
 async def health_check():
     return {"status": "healthy", "service": "api-gateway"}
+
+@app.get("/api/v1/auth/mock-token", tags=["Auth"])
+async def get_mock_token():
+    """Fournit un token JWT simulé et valide pour l'interface de démonstration."""
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+    
+    priv_pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption()
+    ).decode('utf-8')
+    
+    pub_pem = public_key.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo
+    ).decode('utf-8')
+    
+    payload = {
+        "sub": "demo_doctor_wallet_address",
+        "pub_key": pub_pem,
+        "exp": int(time.time()) + 3600
+    }
+    
+    token = jwt.encode(payload, priv_pem, algorithm="ES256")
+    return {"access_token": token, "token_type": "bearer"}
 
 @app.websocket("/ws/status/{correlation_id}")
 async def websocket_endpoint(websocket: WebSocket, correlation_id: str):

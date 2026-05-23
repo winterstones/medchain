@@ -62,7 +62,7 @@ def correct_medication_name(raw_name: str, score_cutoff: int = 70) -> str:
         
     return raw_name # Score insuffisant, on renvoie ce qu'a trouvé l'IA
 
-def extract_medications_from_text(raw_text: str, score_cutoff: int = 80) -> list:
+def extract_medications_from_text(raw_text: str, score_cutoff: int = 75) -> list:
     """
     Parcourt le texte brut de Tesseract et cherche tous les médicaments
     du vocabulaire qui s'y trouvent en utilisant un partial_ratio.
