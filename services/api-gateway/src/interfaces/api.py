@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, Depends, UploadFile, File, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, Depends, UploadFile, File, WebSocket, WebSocketDisconnect, Security, HTTPException
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 import aio_pika
 import asyncio
@@ -10,8 +11,23 @@ import base64
 from src.core.config import settings
 from medchain_shared.utils.logger import setup_logger, correlation_id_ctx
 from medchain_shared.utils.rabbitmq import setup_rabbitmq_queue
+from medchain_shared.crypto.jwt import verify_decentralized_jwt, DecentralizedJWTError
 
 logger = setup_logger("api-gateway", settings.log_level)
+
+# --- Sécurité Décentralisée ---
+security = HTTPBearer()
+
+def get_current_user_pubkey(credentials: HTTPAuthorizationCredentials = Security(security)) -> str:
+    try:
+        payload = verify_decentralized_jwt(credentials.credentials)
+        # On suppose que 'sub' contient l'adresse ou la clé publique de l'utilisateur
+        return payload.get("sub", "Unknown")
+    except DecentralizedJWTError as e:
+        raise HTTPException(
+            status_code=403,
+            detail=str(e)
+        )
 
 # --- Gestionnaire de WebSockets ---
 class ConnectionManager:
@@ -101,8 +117,12 @@ async def websocket_endpoint(websocket: WebSocket, correlation_id: str):
         manager.disconnect(correlation_id)
 
 @app.post("/api/v1/prescriptions/upload", status_code=202, tags=["Prescriptions"])
-async def upload_prescription(file: UploadFile = File(...), channel: aio_pika.abc.AbstractChannel = Depends(get_amqp_channel)):
-    logger.info(f"Réception du fichier {file.filename}")
+async def upload_prescription(
+    file: UploadFile = File(...), 
+    channel: aio_pika.abc.AbstractChannel = Depends(get_amqp_channel),
+    user_pubkey: str = Depends(get_current_user_pubkey)
+):
+    logger.info(f"Réception du fichier {file.filename} par l'utilisateur {user_pubkey}")
     
     # Contournement de l'isolation des ContextVars dans FastAPI
     current_id = correlation_id_ctx.get()
