@@ -203,6 +203,25 @@ export function DoctorPortal({ activeTab, authToken, onUploadSuccess }) {
               <p className="text-sm text-center text-slate-500">En attente d'une ordonnance...</p>
             </div>
           )}
+
+          {/* Action Manuelle Requise: Short ID */}
+          {generatedPrescriptionId && blockchainStatus === "Synced & Verified" && (
+            <div className="p-4 mb-6 border-2 border-brand-neon bg-brand-neon/10 rounded-xl text-center">
+              <h3 className="text-brand-neon font-bold text-lg mb-2 flex items-center justify-center gap-2">
+                <ShieldCheck className="w-5 h-5" /> 
+                ACTION REQUISE : ANNOTATION PAPIER
+              </h3>
+              <p className="text-slate-200 text-sm mb-4">
+                Veuillez écrire lisiblement le code d'identification suivant sur l'ordonnance papier avant de la remettre au patient :
+              </p>
+              <div className="text-4xl font-black text-white tracking-widest bg-brand-dark py-3 px-6 rounded-lg inline-block border border-brand-neon/50 shadow-[0_0_15px_rgba(45,212,191,0.3)]">
+                {generatedPrescriptionId}
+              </div>
+              <p className="text-slate-400 text-xs mt-4">
+                Ce code déterministe servira à la pharmacie pour retrouver les boîtes sécurisées sur la blockchain.
+              </p>
+            </div>
+          )}
           
           <MerkleTreeViewer 
             blockchainStatus={blockchainStatus}

@@ -1,25 +1,7 @@
-import { Hexagon, Server } from 'lucide-react';
-import { useBlockchainStats } from '../hooks/useBlockchainStats';
-import { useState, useEffect } from 'react';
-import axios from 'axios';
+import { Hexagon } from 'lucide-react';
 
 export function Header({ activeTab, setActiveTab }) {
-  const blockchainStats = useBlockchainStats();
-  const [networkInfo, setNetworkInfo] = useState(null);
 
-  useEffect(() => {
-    const fetchNetwork = async () => {
-      try {
-        const response = await axios.get("http://localhost:8000/api/v1/network");
-        setNetworkInfo(response.data);
-      } catch (e) {
-        console.error("Failed to fetch network info", e);
-      }
-    };
-    fetchNetwork();
-    const interval = setInterval(fetchNetwork, 5000);
-    return () => clearInterval(interval);
-  }, []);
 
   return (
     <header className="flex flex-col gap-4 pb-4 mb-8 border-b md:flex-row md:items-center md:justify-between border-brand-dimmed">
@@ -29,19 +11,6 @@ export function Header({ activeTab, setActiveTab }) {
           <h1 className="text-2xl font-bold tracking-widest uppercase text-slate-100">MedChain</h1>
           <div className="flex items-center flex-wrap">
             <span className="text-xs tracking-widest uppercase text-brand-neon opacity-80">Réseau Médical Décentralisé</span>
-            {networkInfo && (
-              <div className="hidden md:flex items-center ml-4 gap-2 bg-brand-slate/40 px-3 py-1 rounded border border-brand-dimmed/30">
-                <Server className="w-3 h-3 text-brand-blue" />
-                <span className="text-[10px] text-slate-400 font-mono">NODE: {networkInfo.node_id}</span>
-              </div>
-            )}
-            {blockchainStats && (
-              <div className="flex items-center ml-4 pl-4 border-l border-brand-dimmed gap-2 text-[10px] sm:text-xs">
-                <span className="text-slate-400">Total UTXOs: <span className="font-bold text-brand-neon">{blockchainStats.total_utxos}</span></span>
-                <span className="text-slate-400">| Disponibles: <span className="font-bold text-green-400">{blockchainStats.available_utxos}</span></span>
-                <span className="text-slate-400">| Dépensés: <span className="font-bold text-red-400">{blockchainStats.spent_utxos}</span></span>
-              </div>
-            )}
           </div>
         </div>
       </div>

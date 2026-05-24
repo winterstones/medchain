@@ -39,9 +39,10 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             logger.info(f"🔗 Événement reçu dans blockchain-engine (Correlation ID: {correlation_id})")
             body = json.loads(message.body.decode('utf-8'))
             prescription_id = body.get("prescription_id")
+            content_hash = body.get("content_hash")
             medications = body.get("medications", [])
             
-            if not prescription_id or not medications:
+            if not prescription_id or not medications or not content_hash:
                 logger.error("Payload invalide reçu.")
                 await message.nack(requeue=False)
                 return
@@ -49,7 +50,7 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             # On met le correlation ID dans le use case pour le passer à la transaction
             mint_use_case.current_correlation_id = correlation_id
             
-            utxos, merkle_root = await mint_use_case.execute(prescription_id, medications)
+            utxos, merkle_root = await mint_use_case.execute(prescription_id, content_hash, medications)
             logger.info(f"Transaction MINT envoyée au Mempool. En attente de minage...")
             
             await message.ack()

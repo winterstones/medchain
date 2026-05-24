@@ -1,13 +1,16 @@
 import { Search, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
+import { useWebSocket } from '../hooks/useWebSocket';
 
-export function PharmacyPortal({ initialPrescriptionId }) {
+export function PharmacyPortal({ initialPrescriptionId, authToken, activeTab }) {
   const [searchPrescriptionId, setSearchPrescriptionId] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [pharmacistUtxos, setPharmacistUtxos] = useState([]);
   const [spendStatus, setSpendStatus] = useState(null);
   const [isSpending, setIsSpending] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [correlationId, setCorrelationId] = useState(null);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -20,7 +23,64 @@ export function PharmacyPortal({ initialPrescriptionId }) {
   const handleDragEnter = (e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(true); };
   const handleDragOver = (e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(true); };
   const handleDragLeave = (e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(false); };
-  const handleDrop = (e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(false); };
+  const handleDrop = (e) => { 
+    e.preventDefault(); e.stopPropagation(); setIsDragging(false); 
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleUpload(e.dataTransfer.files[0]);
+    }
+  };
+  
+  const handleFileInput = (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      handleUpload(e.target.files[0]);
+    }
+  };
+
+  const handleUpload = async (file) => {
+    if (!file) return;
+    setIsUploading(true);
+    setSpendStatus(null);
+    setPharmacistUtxos([]);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const response = await fetch("http://localhost:8000/api/v1/prescriptions/upload", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${authToken}`
+        },
+        body: formData,
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setCorrelationId(data.correlation_id);
+        setSpendStatus({ type: "success", message: "Scan de l'ordonnance en cours..." });
+      } else {
+        setSpendStatus({ type: "error", message: "Erreur lors de l'envoi au serveur." });
+        setIsUploading(false);
+      }
+    } catch (error) {
+      setSpendStatus({ type: "error", message: "Serveur API injoignable." });
+      setIsUploading(false);
+    }
+  };
+
+  useWebSocket({
+    correlationId,
+    activeTab,
+    setBlockchainStatus: () => {}, // Not used here
+    onScanned: (data) => {
+      setSpendStatus({ type: "success", message: "Analyse terminée, recherche des boîtes..." });
+    },
+    onMinted: (data) => {
+      setSearchPrescriptionId(data.prescription_id);
+      setIsUploading(false);
+      handleSearchUtxos(data.prescription_id);
+    }
+  });
 
   const handleSearchUtxos = async (overrideId = null) => {
     const idToSearch = typeof overrideId === 'string' ? overrideId : searchPrescriptionId.trim();
@@ -86,37 +146,25 @@ export function PharmacyPortal({ initialPrescriptionId }) {
           IDENTIFICATION DE L'ORDONNANCE (DÉLIVRANCE)
         </h2>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Scan Zone (Mock) */}
-          <div 
-            onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} onClick={() => fileInputRef.current.click()}
-            className={`flex flex-col items-center justify-center p-6 border-2 border-dashed rounded transition-colors cursor-pointer ${
-              isDragging ? 'border-blue-400 bg-blue-400/10 text-blue-400' : 'border-blue-500/30 bg-slate-800/50 text-slate-400 hover:border-blue-400/50'
-            }`}
-          >
-            <input type="file" ref={fileInputRef} className="hidden" accept="image/*,application/pdf" />
-            <span className="text-sm text-center">Glissez l'ordonnance papier ou cliquez pour photographier</span>
-          </div>
-
-          {/* Manual Input Zone */}
-          <div className="flex flex-col justify-center border-t md:border-t-0 md:border-l border-blue-500/30 pt-6 md:pt-0 md:pl-6">
-            <span className="text-xs text-slate-500 mb-2 font-bold uppercase">Ou saisie manuelle de l'ID cryptographique</span>
-            <div className="flex flex-col gap-3">
-              <input 
-                type="text" 
-                value={searchPrescriptionId}
-                onChange={(e) => setSearchPrescriptionId(e.target.value)}
-                placeholder="ex: a1b2c3d4..." 
-                className="w-full px-4 py-2 text-sm border rounded outline-none bg-slate-950 border-blue-500/30 focus:border-blue-400 text-slate-200"
-              />
-              <button 
-                onClick={() => handleSearchUtxos()}
-                disabled={isSearching}
-                className="w-full px-4 py-2 text-sm font-bold text-white transition-colors bg-blue-600 rounded hover:bg-blue-500 disabled:opacity-50"
-              >
-                {isSearching ? '...' : 'RECHERCHER'}
-              </button>
-            </div>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-slate-400 mb-2">
+            Veuillez saisir le code d'identification de l'ordonnance (ex: MC-A7F3B2) inscrit par le médecin.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input 
+              type="text" 
+              value={searchPrescriptionId}
+              onChange={(e) => setSearchPrescriptionId(e.target.value.toUpperCase())}
+              placeholder="ex: MC-A7F3B2" 
+              className="flex-1 px-4 py-3 text-lg font-bold tracking-widest border rounded outline-none bg-slate-950 border-blue-500/30 focus:border-blue-400 text-white placeholder:text-slate-700"
+            />
+            <button 
+              onClick={() => handleSearchUtxos()}
+              disabled={isSearching}
+              className="px-8 py-3 text-sm font-bold text-white transition-colors bg-blue-600 rounded hover:bg-blue-500 disabled:opacity-50"
+            >
+              {isSearching ? 'RECHERCHE...' : 'RECHERCHER'}
+            </button>
           </div>
         </div>
       </div>

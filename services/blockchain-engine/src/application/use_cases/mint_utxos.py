@@ -19,19 +19,34 @@ class MintUTXOsUseCase:
         # Injection de dépendance du Port (Inversion de contrôle)
         self.utxo_repository = utxo_repository
 
-    async def execute(self, prescription_id: str, medications: List[Dict[str, Any]]) -> Tuple[List[UTXOModel], str]:
-        logger.info(f"Début de la tokenisation pour l'ordonnance {prescription_id}")
+    async def execute(self, prescription_id: str, content_hash: str, medications: List[Dict[str, Any]]) -> Tuple[List[UTXOModel], str]:
+        logger.info(f"Début de la tokenisation pour l'ordonnance {prescription_id} (Hash: {content_hash})")
 
         # 0. Vérification d'Idempotence : L'ordonnance a-t-elle déjà été tokenisée ?
-        existing_utxos = await self.utxo_repository.get_by_prescription_id(prescription_id)
+        existing_utxos = await self.utxo_repository.get_by_content_hash(content_hash)
         if existing_utxos:
             logger.info("Ordonnance déjà tokenisée, retour des UTXOs existants (Idempotence).")
             utxo_hashes = [u.utxo_id for u in existing_utxos]
             merkle_tree = MerkleTree(utxo_hashes)
+            
+            # Publier l'événement au WebSocket (car la transaction ne passera pas par le mempool/mineur)
+            from src.infrastructure.p2p.node import p2p_node
+            tx_payload = {
+                "prescription_id": prescription_id,
+                "merkle_root": merkle_tree.root,
+                "utxos": [u.model_dump(mode="json") for u in existing_utxos]
+            }
+            tx_id_str = json.dumps(tx_payload, sort_keys=True)
+            tx_id = hashlib.sha256(tx_id_str.encode()).hexdigest()
+            tx = Transaction(tx_id=tx_id, tx_type=TransactionType.MINT, payload=tx_payload)
+            tx.correlation_id = getattr(self, "current_correlation_id", None)
+            
+            await p2p_node.publish_mint_success(tx)
+            
             return existing_utxos, merkle_tree.root
 
         # 1. Utilisation du Domaine pour générer les UTXOs
-        utxos = UTXOFactory.mint_utxos_from_prescription(prescription_id, medications)
+        utxos = UTXOFactory.mint_utxos_from_prescription(prescription_id, content_hash, medications)
         if not utxos:
             logger.warning("Aucun médicament à tokeniser.")
             return [], ""
@@ -45,7 +60,7 @@ class MintUTXOsUseCase:
         tx_payload = {
             "prescription_id": prescription_id,
             "merkle_root": merkle_root,
-            "utxos": [u.model_dump() for u in utxos]
+            "utxos": [u.model_dump(mode="json") for u in utxos]
         }
         tx_id_str = json.dumps(tx_payload, sort_keys=True)
         tx_id = hashlib.sha256(tx_id_str.encode()).hexdigest()

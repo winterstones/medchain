@@ -36,6 +36,8 @@ function App() {
       {activeTab === 'pharmacist' && (
         <PharmacyPortal 
           initialPrescriptionId={transferredPrescriptionId}
+          authToken={authToken}
+          activeTab={activeTab}
         />
       )}
 

@@ -23,6 +23,7 @@ Les décisions architecturales majeures sont documentées dans le dossier `/know
 - `03-sync-async-bridge.md` : Gestion de l'expérience utilisateur temps réel avec les WebSockets.
 - `04-hexagonal-use-cases.md` : Orchestration métier, Ports et Tests via Fake Repositories.
 - `05-api-gateway-di.md` : Injection de dépendances, tests asynchrones, CORS et Healthchecks.
+- `16-determinism-ocr-short-id-idempotence.md` : Déterminisme de l'IA (Short ID), idempotence stricte, et salage cryptographique anti-rainbow table.
 
 ## 🛠️ Stack Technique
 

@@ -17,6 +17,7 @@ class UTXOFactory:
     @staticmethod
     def mint_utxos_from_prescription(
         prescription_id: str, 
+        content_hash: str,
         medications: List[Dict[str, Any]]
     ) -> List[UTXOModel]:
         """
@@ -29,11 +30,11 @@ class UTXOFactory:
             molecule_name = med.get("molecule", "").lower().strip()
             total_quantity = int(med.get("quantity", 1))
             
-            # Hachage destructif de la donnée médicale pour la confidentialité
-            molecule_hash = generate_sha3_512(molecule_name)
-            
             for box_index in range(1, total_quantity + 1):
                 nonce = UTXOFactory.generate_nonce()
+                
+                # Hachage destructif de la donnée médicale pour la confidentialité (salé avec le nonce)
+                molecule_hash = generate_sha3_512(f"{molecule_name}{nonce}")
                 
                 # Le payload de base qui constituera l'empreinte de l'UTXO
                 payload = {
@@ -43,6 +44,6 @@ class UTXOFactory:
                 }
                 
                 utxo_id = hash_payload(payload, nonce)
-                utxos.append(UTXOModel(utxo_id=utxo_id, prescription_id=prescription_id, molecule_hash=molecule_hash, box_index=box_index, nonce=nonce))
+                utxos.append(UTXOModel(utxo_id=utxo_id, prescription_id=prescription_id, content_hash=content_hash, molecule_hash=molecule_hash, box_index=box_index, nonce=nonce))
                 
         return utxos

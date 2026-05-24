@@ -24,5 +24,5 @@ export function useWebSocket({ correlationId, activeTab, onScanned, onMinted, se
     };
     
     return () => ws.close();
-  }, [correlationId, activeTab, onScanned, onMinted, setBlockchainStatus]);
+  }, [correlationId]); // Ne dépendre que de correlationId pour éviter les boucles infinies de reconnexion
 }

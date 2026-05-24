@@ -1,9 +1,12 @@
 import aiosqlite
 import os
+import json
 from typing import List
 from src.application.ports.utxo_repository import UTXORepository
 from medchain_shared.dtos.utxo import UTXOModel
 from medchain_shared.utils.logger import setup_logger
+from src.domain.block import Block
+from src.domain.transaction import Transaction
 
 logger = setup_logger("sqlite-utxo-repository")
 
@@ -32,6 +35,7 @@ class SQLiteUTXORepository(UTXORepository):
                 CREATE TABLE IF NOT EXISTS utxos (
                     utxo_id TEXT PRIMARY KEY,
                     prescription_id TEXT NOT NULL,
+                    content_hash TEXT,
                     molecule_hash TEXT NOT NULL,
                     quantity INTEGER NOT NULL,
                     box_index INTEGER NOT NULL,
@@ -41,6 +45,12 @@ class SQLiteUTXORepository(UTXORepository):
                     spent_at TEXT
                 )
             ''')
+            
+            # Migration si la colonne content_hash n'existe pas
+            try:
+                await db.execute('ALTER TABLE utxos ADD COLUMN content_hash TEXT')
+            except aiosqlite.OperationalError:
+                pass # La colonne existe déjà
             # Create an index on prescription_id for faster lookups later
             await db.execute('CREATE INDEX IF NOT EXISTS idx_prescription_id ON utxos(prescription_id)')
             
@@ -67,24 +77,40 @@ class SQLiteUTXORepository(UTXORepository):
             row = await cursor.fetchone()
             return row[0] if row else 0
 
-    async def get_recent_blocks(self, limit: int = 10, offset: int = 0) -> List[dict]:
-        import json
+    async def get_block(self, index: int) -> Block:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "SELECT block_index, timestamp, previous_hash, nonce, hash, transactions FROM blocks ORDER BY block_index DESC LIMIT ? OFFSET ?",
+                "SELECT block_index, timestamp, previous_hash, nonce, hash, transactions FROM blocks WHERE block_index = ?",
+                (index,)
+            )
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            block_index, timestamp, previous_hash, nonce, hash_val, txs_json = row
+            txs_data = json.loads(txs_json)
+            transactions = [Transaction.from_dict(tx) for tx in txs_data]
+            block = Block(
+                index=block_index,
+                transactions=transactions,
+                previous_hash=previous_hash,
+                nonce=nonce
+            )
+            block.timestamp = timestamp
+            block.hash = hash_val
+            return block
+
+    async def get_recent_blocks(self, limit: int = 20, offset: int = 0) -> List[Block]:
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                "SELECT block_index FROM blocks ORDER BY block_index DESC LIMIT ? OFFSET ?",
                 (limit, offset)
             )
             rows = await cursor.fetchall()
             blocks = []
             for row in rows:
-                blocks.append({
-                    "index": row[0],
-                    "timestamp": row[1],
-                    "previous_hash": row[2],
-                    "nonce": row[3],
-                    "hash": row[4],
-                    "transactions": json.loads(row[5])
-                })
+                block = await self.get_block(row[0])
+                if block:
+                    blocks.append(block)
             return blocks
 
     async def save_block_and_update_utxos(self, block) -> None:
@@ -111,10 +137,10 @@ class SQLiteUTXORepository(UTXORepository):
                         for u in utxos_data:
                             await db.execute('''
                                 INSERT OR IGNORE INTO utxos 
-                                (utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                (utxo_id, prescription_id, content_hash, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             ''', (
-                                u["utxo_id"], u["prescription_id"], u["molecule_hash"], 
+                                u["utxo_id"], u["prescription_id"], u.get("content_hash"), u["molecule_hash"], 
                                 u["quantity"], u["box_index"], u["nonce"], 
                                 u["created_at"], u["is_spent"], u["spent_at"]
                             ))
@@ -141,13 +167,14 @@ class SQLiteUTXORepository(UTXORepository):
         async with aiosqlite.connect(self.db_path) as db:
             query = '''
                 INSERT INTO utxos 
-                (utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (utxo_id, prescription_id, content_hash, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             '''
             values = [
                 (
                     u.utxo_id, 
                     u.prescription_id, 
+                    u.content_hash,
                     u.molecule_hash, 
                     u.quantity, 
                     u.box_index, 
@@ -169,17 +196,19 @@ class SQLiteUTXORepository(UTXORepository):
                 raise
 
     def _row_to_model(self, row: tuple) -> UTXOModel:
-        # utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at
+        # Check if content_hash column exists in the row (length 10)
+        has_content_hash = len(row) > 9
         return UTXOModel(
             utxo_id=row[0],
             prescription_id=row[1],
-            molecule_hash=row[2],
-            quantity=row[3],
-            box_index=row[4],
-            nonce=row[5],
-            created_at=row[6], # Pydantic will parse ISO string
-            is_spent=bool(row[7]),
-            spent_at=row[8]
+            content_hash=row[2] if has_content_hash else None,
+            molecule_hash=row[3] if has_content_hash else row[2],
+            quantity=row[4] if has_content_hash else row[3],
+            box_index=row[5] if has_content_hash else row[4],
+            nonce=row[6] if has_content_hash else row[5],
+            created_at=row[7] if has_content_hash else row[6],
+            is_spent=bool(row[8] if has_content_hash else row[7]),
+            spent_at=row[9] if has_content_hash else row[8]
         )
 
     async def get_by_prescription_id(self, prescription_id: str) -> List[UTXOModel]:
@@ -187,6 +216,15 @@ class SQLiteUTXORepository(UTXORepository):
             cursor = await db.execute(
                 "SELECT * FROM utxos WHERE prescription_id = ?", 
                 (prescription_id,)
+            )
+            rows = await cursor.fetchall()
+            return [self._row_to_model(row) for row in rows]
+
+    async def get_by_content_hash(self, content_hash: str) -> List[UTXOModel]:
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                "SELECT * FROM utxos WHERE content_hash = ?", 
+                (content_hash,)
             )
             rows = await cursor.fetchall()
             return [self._row_to_model(row) for row in rows]

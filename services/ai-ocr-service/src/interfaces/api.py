@@ -84,16 +84,31 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             metadata = await extract_prescription_metadata_async(extracted_text)
             
             # Hash déterministe (Idempotence)
+            # Canonisation forte : lowercase, strip, tri
+            canonical_meds = []
+            for m in medications:
+                canonical_meds.append({
+                    "molecule": m.get("molecule", "").lower().strip(),
+                    "quantity": int(m.get("quantity", 1))
+                })
+            canonical_meds.sort(key=lambda x: x["molecule"])
+                
             hash_input = {
-                "medications": medications,
-                "doctor": metadata["doctor"],
-                "patient": metadata["patient"],
-                "date": metadata["date"]
+                "medications": canonical_meds,
+                "doctor": metadata.get("doctor", "").lower().strip(),
+                "patient": metadata.get("patient", "").lower().strip(),
+                "date": metadata.get("date", "").strip()
             }
-            prescription_id = hashlib.sha256(json.dumps(hash_input, sort_keys=True).encode("utf-8")).hexdigest()
+            content_hash = hashlib.sha256(json.dumps(hash_input, sort_keys=True).encode("utf-8")).hexdigest()
+            
+            # Short ID (ex: MC-A7F3B2)
+            import random
+            import string
+            short_id = "MC-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
 
             scanned_payload = {
-                "prescription_id": prescription_id,
+                "prescription_id": short_id,
+                "content_hash": content_hash,
                 "raw_text": extracted_text,
                 "medications": medications,
                 "metadata": metadata

@@ -16,6 +16,10 @@ class UTXORepository(ABC):
         pass
 
     @abstractmethod
+    async def get_by_content_hash(self, content_hash: str) -> List[UTXOModel]:
+        pass
+
+    @abstractmethod
     async def get_by_ids(self, utxo_ids: List[str]) -> List[UTXOModel]:
         pass
 

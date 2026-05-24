@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Box, Link, Clock, Hash, CheckCircle, Search, Layers } from 'lucide-react';
+import { Box, Clock, CheckCircle, Search, Layers, Server } from 'lucide-react';
+import { useBlockchainStats } from '../hooks/useBlockchainStats';
 
 export function Explorer() {
   const [blocks, setBlocks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedBlock, setExpandedBlock] = useState(null);
+  const [networkInfo, setNetworkInfo] = useState(null);
+  const blockchainStats = useBlockchainStats();
 
   useEffect(() => {
     const fetchBlocks = async () => {
@@ -20,9 +23,22 @@ export function Explorer() {
         setLoading(false);
       }
     };
+
+    const fetchNetwork = async () => {
+      try {
+        const response = await axios.get("http://localhost:8000/api/v1/network");
+        setNetworkInfo(response.data);
+      } catch (err) {
+        console.error("Failed to fetch network info", err);
+      }
+    };
     
     fetchBlocks();
-    const interval = setInterval(fetchBlocks, 5000); // Polling every 5 seconds
+    fetchNetwork();
+    const interval = setInterval(() => {
+      fetchBlocks();
+      fetchNetwork();
+    }, 5000); // Polling every 5 seconds
     return () => clearInterval(interval);
   }, []);
 
@@ -50,14 +66,23 @@ export function Explorer() {
           </h2>
           <p className="text-xs text-slate-400 mt-1">Registre public immuable et décentralisé</p>
         </div>
-        
-        <div className="relative">
-          <input 
-            type="text" 
-            placeholder="Rechercher un TxID ou Hash..." 
-            className="pl-9 pr-4 py-2 bg-brand-slate/50 border border-brand-dimmed rounded-lg text-xs w-64 focus:outline-none focus:border-brand-blue"
-          />
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
+        <div className="flex flex-col items-end gap-2">
+          {networkInfo && (
+            <div className="flex items-center gap-2 bg-brand-slate/40 px-3 py-1 rounded border border-brand-dimmed/30">
+              <Server className="w-4 h-4 text-brand-blue" />
+              <div className="flex flex-col text-right">
+                <span className="text-[10px] text-slate-400 font-mono leading-none">NODE CONNECTÉ</span>
+                <span className="text-xs font-bold text-slate-200 leading-none mt-1">{networkInfo.node_id} (PoW)</span>
+              </div>
+            </div>
+          )}
+          {blockchainStats && (
+            <div className="flex items-center bg-brand-dark/40 px-3 py-1.5 rounded border border-brand-dimmed/30 gap-3 text-[10px] sm:text-xs">
+              <span className="text-slate-400">Total UTXOs: <span className="font-bold text-brand-neon">{blockchainStats.total_utxos}</span></span>
+              <span className="text-slate-400">| Disponibles: <span className="font-bold text-green-400">{blockchainStats.available_utxos}</span></span>
+              <span className="text-slate-400">| Dépensés: <span className="font-bold text-red-400">{blockchainStats.spent_utxos}</span></span>
+            </div>
+          )}
         </div>
       </div>
 
