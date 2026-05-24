@@ -17,7 +17,7 @@ from src.application.ports.document_analyzer import DocumentAnalyzerPort
 from src.infrastructure.providers.ollama_analyzer import OllamaAnalyzer
 from src.infrastructure.providers.easyocr_analyzer import EasyOCRAnalyzer
 from src.infrastructure.providers.smart_router_analyzer import SmartRouterAnalyzer
-from src.infrastructure.providers.text_correction import extract_prescription_metadata
+from src.infrastructure.providers.text_correction import extract_prescription_metadata, extract_prescription_metadata_async
 import hashlib
 
 logger = setup_logger("ai-ocr-service", settings.log_level)
@@ -81,7 +81,7 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             extracted_text = result.get("raw_text", "Aucun texte détecté.")
             logger.info(f"✅ Analyse terminée. Médicaments trouvés: {medications}")
 
-            metadata = extract_prescription_metadata(extracted_text)
+            metadata = await extract_prescription_metadata_async(extracted_text)
             
             # Hash déterministe (Idempotence)
             hash_input = {

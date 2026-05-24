@@ -1,5 +1,9 @@
 from rapidfuzz import process, fuzz
 import re
+import json
+import httpx
+import logging
+from src.core.config import settings
 
 # Mock d'une base de données médicale (ex: base Claude Bernard / ANSM)
 # A terme, ceci devrait être chargé depuis une base de données ou un cache Redis
@@ -110,3 +114,62 @@ def extract_prescription_metadata(raw_text: str) -> dict:
         "patient": patient,
         "date": date
     }
+
+async def extract_prescription_metadata_async(raw_text: str) -> dict:
+    """Utilise l'IA (LLM local) pour extraire les métadonnées de manière robuste, avec fallback regex."""
+    prompt = f"""
+    You are a medical assistant processing an OCR transcript of a medical prescription.
+    Extract the following information from the text:
+    - The name of the doctor (doctor)
+    - The name of the patient (patient)
+    - The date of the prescription (date). Format as DD-MM-YYYY. Fix obvious OCR typos in the year (e.g. "1015" or "2O15" should be "2015").
+
+    Return ONLY a valid JSON object with the following keys exactly: "doctor", "patient", "date".
+    If a value is not found, use "Inconnu". Do NOT include any markdown formatting or extra text.
+    
+    Text to process:
+    {raw_text}
+    """
+    
+    try:
+        timeout = httpx.Timeout(60.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                f"{settings.llm_provider_url}/api/generate",
+                json={
+                    "model": settings.llm_model_name,
+                    "prompt": prompt,
+                    "format": "json",
+                    "stream": False,
+                    "options": {
+                        "temperature": 0.0,
+                        "seed": 42
+                    }
+                }
+            )
+            response.raise_for_status()
+            raw_response = response.json().get("response", "").strip()
+            
+            data = json.loads(raw_response)
+            
+            def format_name(val, default):
+                if not val or str(val).lower() in ["null", "inconnu", "none", ""]:
+                    return default
+                return str(val).strip().title()
+                
+            def format_date(val, default):
+                if not val or str(val).lower() in ["null", "inconnu", "none", ""]:
+                    return default
+                date_str = str(val).strip()
+                # Correction d'une erreur d'OCR classique: 1015 au lieu de 2015
+                date_str = re.sub(r'(\d{2}[/.-]\d{2}[/.-])(?:10|2O)(\d{2})', r'\g<1>20\2', date_str)
+                return date_str
+            
+            return {
+                "doctor": format_name(data.get("doctor"), "Medecin Inconnu"),
+                "patient": format_name(data.get("patient"), "Patient Inconnu"),
+                "date": format_date(data.get("date"), "Date Inconnue")
+            }
+    except Exception as e:
+        logging.getLogger("ai-ocr-service").warning(f"⚠️ Échec du LLM pour les métadonnées, fallback sur Regex: {e}")
+        return extract_prescription_metadata(raw_text)

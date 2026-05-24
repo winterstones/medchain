@@ -109,6 +109,20 @@ async def safe_correlation_id_middleware(request: Request, call_next):
 async def get_amqp_channel(request: Request) -> aio_pika.abc.AbstractChannel:
     return request.app.state.amqp_channel
 
+@app.get("/api/v1/network", tags=["Blockchain"])
+async def reverse_proxy_network_status():
+    """Reverse proxy vers un nœud pour obtenir l'état du réseau"""
+    node_url = get_blockchain_url()
+    async with httpx.AsyncClient() as client:
+        try:
+            resp = await client.get(f"{node_url}/api/v1/network", timeout=5.0)
+            if resp.status_code == 200:
+                return resp.json()
+            return {"error": "Node not ready"}
+        except httpx.RequestError as e:
+            logger.error(f"Erreur de communication avec le blockchain node: {e}")
+            return {"error": "Nodes unavailable"}
+
 @app.get("/health", tags=["System"])
 async def health_check():
     return {"status": "healthy", "service": "api-gateway"}
@@ -237,19 +251,59 @@ async def mock_mint_prescription(channel: aio_pika.abc.AbstractChannel = Depends
 
 # --- Reverse Proxy vers le Blockchain Engine ---
 
-BLOCKCHAIN_ENGINE_URL = "http://blockchain-engine:8000"
+import random
+BLOCKCHAIN_NODES = [
+    "http://blockchain-node-1:8000",
+    "http://blockchain-node-2:8000",
+    "http://blockchain-node-3:8000"
+]
+def get_blockchain_url():
+    return random.choice(BLOCKCHAIN_NODES)
 
 @app.get("/api/v1/utxos/{prescription_id}", tags=["Blockchain Proxy"])
 async def proxy_get_utxos(prescription_id: str):
     """
     Relais vers le moteur blockchain pour récupérer les UTXOs.
     """
+    node_url = get_blockchain_url()
     async with httpx.AsyncClient() as client:
         try:
-            response = await client.get(f"{BLOCKCHAIN_ENGINE_URL}/api/v1/utxos/{prescription_id}")
-            if response.status_code != 200:
-                raise HTTPException(status_code=response.status_code, detail=response.text)
-            return response.json()
+            resp = await client.get(f"{node_url}/api/v1/utxos/{prescription_id}", timeout=10.0)
+            if resp.status_code != 200:
+                raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            return resp.json()
+        except httpx.RequestError as e:
+            logger.error(f"Erreur de communication avec le blockchain-engine: {e}")
+            raise HTTPException(status_code=503, detail="Blockchain engine indisponible")
+
+@app.get("/api/v1/stats", tags=["Blockchain Proxy"])
+async def proxy_get_stats():
+    """
+    Relais vers le moteur blockchain pour récupérer les statistiques.
+    """
+    node_url = get_blockchain_url()
+    async with httpx.AsyncClient() as client:
+        try:
+            resp = await client.get(f"{node_url}/api/v1/stats", timeout=5.0)
+            if resp.status_code != 200:
+                raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            return resp.json()
+        except httpx.RequestError as e:
+            logger.error(f"Erreur de communication avec le blockchain-engine: {e}")
+            raise HTTPException(status_code=503, detail="Blockchain engine indisponible")
+
+@app.get("/api/v1/blocks", tags=["Blockchain Proxy"])
+async def proxy_get_blocks(limit: int = 20, offset: int = 0):
+    """
+    Relais vers le moteur blockchain pour récupérer les blocs.
+    """
+    node_url = get_blockchain_url()
+    async with httpx.AsyncClient() as client:
+        try:
+            resp = await client.get(f"{node_url}/api/v1/blocks?limit={limit}&offset={offset}", timeout=5.0)
+            if resp.status_code != 200:
+                raise HTTPException(status_code=resp.status_code, detail=resp.text)
+            return resp.json()
         except httpx.RequestError as e:
             logger.error(f"Erreur de communication avec le blockchain-engine: {e}")
             raise HTTPException(status_code=503, detail="Blockchain engine indisponible")
@@ -260,17 +314,18 @@ async def proxy_spend_utxos(request: Request):
     Relais vers le moteur blockchain pour dépenser les UTXOs.
     """
     payload = await request.json()
+    node_url = get_blockchain_url()
     async with httpx.AsyncClient() as client:
         try:
-            response = await client.post(f"{BLOCKCHAIN_ENGINE_URL}/api/v1/utxos/spend", json=payload)
-            if response.status_code != 200:
+            resp = await client.post(f"{node_url}/api/v1/utxos/spend", json=payload, timeout=10.0)
+            if resp.status_code != 200:
                 # Si erreur (ex: Double Spend), on renvoie l'erreur originale
                 try:
-                    detail = response.json().get("detail", response.text)
+                    detail = resp.json().get("detail", resp.text)
                 except:
-                    detail = response.text
-                raise HTTPException(status_code=response.status_code, detail=detail)
-            return response.json()
+                    detail = resp.text
+                raise HTTPException(status_code=resp.status_code, detail=detail)
+            return resp.json()
         except httpx.RequestError as e:
             logger.error(f"Erreur de communication avec le blockchain-engine: {e}")
             raise HTTPException(status_code=503, detail="Blockchain engine indisponible")

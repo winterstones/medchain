@@ -15,6 +15,9 @@ from src.infrastructure.repositories.sqlite_utxo_repository import SQLiteUTXORep
 from src.application.use_cases.mint_utxos import MintUTXOsUseCase
 from src.application.use_cases.get_utxos import GetUTXOsUseCase
 from src.application.use_cases.spend_utxos import SpendUTXOsUseCase, DoubleSpendError, UTXONotFoundError
+from src.infrastructure.p2p.node import p2p_node
+from src.core.miner import Miner
+import os
 
 logger = setup_logger("blockchain-engine", settings.log_level)
 
@@ -43,23 +46,11 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
                 await message.nack(requeue=False)
                 return
 
+            # On met le correlation ID dans le use case pour le passer à la transaction
+            mint_use_case.current_correlation_id = correlation_id
+            
             utxos, merkle_root = await mint_use_case.execute(prescription_id, medications)
-            logger.info(f"Minting terminé avec succès. UTXOs générés: {len(utxos)}, Merkle Root: {merkle_root}")
-            
-            # Publication de l'événement final pour le WebSocket
-            exchange = await channel.get_exchange("medchain.topic.exchange")
-            response_payload = {
-                "prescription_id": prescription_id,
-                "merkle_root": merkle_root,
-                "utxos_count": len(utxos),
-                "status": "completed"
-            }
-            
-            response_message = aio_pika.Message(
-                body=json.dumps(response_payload).encode(),
-                correlation_id=correlation_id
-            )
-            await exchange.publish(response_message, routing_key="utxo.token.issued")
+            logger.info(f"Transaction MINT envoyée au Mempool. En attente de minage...")
             
             await message.ack()
         except Exception as e:
@@ -86,9 +77,15 @@ async def lifespan(app: FastAPI):
         
     await queue.consume(process_message)
     
+    # Démarrage du P2P Node et du Mineur
+    await p2p_node.start()
+    app.state.miner = Miner(repository=utxo_repo, difficulty=3)
+    await app.state.miner.start()
+    
     yield
     
-    logger.info("Fermeture de la connexion RabbitMQ...")
+    logger.info("Fermeture de la connexion RabbitMQ et arrêt du mineur...")
+    app.state.miner.stop()
     await connection.close()
 
 app = FastAPI(title="MedChain Blockchain Engine", lifespan=lifespan)
@@ -96,7 +93,31 @@ app.add_middleware(CorrelationIdMiddleware)
 
 @app.get("/health", tags=["System"])
 async def health_check():
-    return {"status": "healthy", "service": "blockchain-engine"}
+    return {"status": "healthy", "service": "blockchain-engine", "node_id": os.environ.get("HOSTNAME", "unknown")}
+
+@app.get("/api/v1/network", tags=["Blockchain"])
+async def get_network_status():
+    """Récupère l'état du réseau P2P et du Nœud."""
+    latest_block = await utxo_repo.get_latest_block_index()
+    return {
+        "node_id": os.environ.get("HOSTNAME", "unknown-node"),
+        "role": "Miner / Validator Node",
+        "protocol": "Proof of Work",
+        "difficulty": 3,
+        "chain_height": latest_block
+    }
+
+@app.get("/api/v1/stats", tags=["Blockchain"])
+async def get_blockchain_stats():
+    """Récupère les statistiques de la blockchain pour le dashboard."""
+    stats = await utxo_repo.get_stats()
+    return stats
+
+@app.get("/api/v1/blocks", tags=["Blockchain"])
+async def get_recent_blocks(limit: int = 20, offset: int = 0):
+    """Récupère la liste des derniers blocs."""
+    blocks = await utxo_repo.get_recent_blocks(limit=limit, offset=offset)
+    return {"blocks": blocks}
 
 @app.get("/api/v1/utxos/{prescription_id}", tags=["Blockchain"])
 async def get_prescription_utxos(prescription_id: str):

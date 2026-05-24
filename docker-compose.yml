@@ -57,18 +57,56 @@ services:
       retries: 3
 
   # -------------------------------------
-  # 2. BLOCKCHAIN ENGINE (UTXO & Merkle)
+  # 2. BLOCKCHAIN NETWORK (P2P Nodes)
   # -------------------------------------
-  blockchain-engine:
+  blockchain-node-1:
     <<: *backend-base
     build:
       context: .
       dockerfile: ./services/blockchain-engine/Dockerfile
+    hostname: "node-1"
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
       - LOG_LEVEL=${LOG_LEVEL}
+      - HOSTNAME=node-1
     volumes:
-      - blockchain_data:/data
+      - blockchain_data_1:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  blockchain-node-2:
+    <<: *backend-base
+    build:
+      context: .
+      dockerfile: ./services/blockchain-engine/Dockerfile
+    hostname: "node-2"
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT}
+      - LOG_LEVEL=${LOG_LEVEL}
+      - HOSTNAME=node-2
+    volumes:
+      - blockchain_data_2:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  blockchain-node-3:
+    <<: *backend-base
+    build:
+      context: .
+      dockerfile: ./services/blockchain-engine/Dockerfile
+    hostname: "node-3"
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT}
+      - LOG_LEVEL=${LOG_LEVEL}
+      - HOSTNAME=node-3
+    volumes:
+      - blockchain_data_3:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -169,8 +207,10 @@ services:
     image: alpine:latest
     volumes:
       - shared_payloads:/shared_payloads
-      - blockchain_data:/data
-    command: ["sh", "-c", "chmod 777 /shared_payloads /data && echo 'Shared dependencies and volumes ready.'"]
+      - blockchain_data_1:/data_1
+      - blockchain_data_2:/data_2
+      - blockchain_data_3:/data_3
+    command: ["sh", "-c", "chmod 777 /shared_payloads /data_1 /data_2 /data_3 && echo 'Shared dependencies and volumes ready.'"]
 
 networks:
   medchain_net:
@@ -179,5 +219,7 @@ networks:
 volumes:
   ollama_data:
   rabbitmq_data:
-  blockchain_data:
+  blockchain_data_1:
+  blockchain_data_2:
+  blockchain_data_3:
   shared_payloads:

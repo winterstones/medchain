@@ -1,6 +1,10 @@
 from typing import List
 from datetime import datetime, timezone
 from src.application.ports.utxo_repository import UTXORepository
+from src.core.mempool import mempool
+from src.domain.transaction import Transaction, TransactionType
+import hashlib
+import json
 
 class DoubleSpendError(Exception):
     """Levée quand un pharmacien tente de délivrer une boîte déjà délivrée (is_spent=True)."""
@@ -35,8 +39,23 @@ class SpendUTXOsUseCase:
         if already_spent:
             raise DoubleSpendError(f"TENTATIVE DE FRAUDE (Double Dépense) détectée sur les UTXOs : {already_spent}")
             
-        # 3. Validation de la délivrance
+        # 3. Création de la transaction SPEND
         now_iso = datetime.now(timezone.utc).isoformat()
-        rows_updated = await self.utxo_repository.mark_as_spent(utxo_ids, now_iso)
         
-        return rows_updated
+        tx_payload = {
+            "utxo_ids": utxo_ids,
+            "spent_at": now_iso
+        }
+        tx_id_str = json.dumps(tx_payload, sort_keys=True)
+        tx_id = hashlib.sha256(tx_id_str.encode()).hexdigest()
+        
+        tx = Transaction(
+            tx_id=tx_id,
+            tx_type=TransactionType.SPEND,
+            payload=tx_payload
+        )
+        
+        await mempool.add_transaction(tx)
+        
+        # On retourne la longueur car l'action est mise en attente
+        return len(utxo_ids)
