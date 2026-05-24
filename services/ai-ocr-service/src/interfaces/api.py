@@ -17,6 +17,8 @@ from src.application.ports.document_analyzer import DocumentAnalyzerPort
 from src.infrastructure.providers.ollama_analyzer import OllamaAnalyzer
 from src.infrastructure.providers.easyocr_analyzer import EasyOCRAnalyzer
 from src.infrastructure.providers.smart_router_analyzer import SmartRouterAnalyzer
+from src.infrastructure.providers.text_correction import extract_prescription_metadata
+import hashlib
 
 logger = setup_logger("ai-ocr-service", settings.log_level)
 
@@ -79,10 +81,22 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             extracted_text = result.get("raw_text", "Aucun texte détecté.")
             logger.info(f"✅ Analyse terminée. Médicaments trouvés: {medications}")
 
+            metadata = extract_prescription_metadata(extracted_text)
+            
+            # Hash déterministe (Idempotence)
+            hash_input = {
+                "medications": medications,
+                "doctor": metadata["doctor"],
+                "patient": metadata["patient"],
+                "date": metadata["date"]
+            }
+            prescription_id = hashlib.sha256(json.dumps(hash_input, sort_keys=True).encode("utf-8")).hexdigest()
+
             scanned_payload = {
-                "prescription_id": str(uuid.uuid4()),
+                "prescription_id": prescription_id,
                 "raw_text": extracted_text,
-                "medications": medications
+                "medications": medications,
+                "metadata": metadata
             }
 
             # 4. Publication du résultat vers le Moteur Blockchain

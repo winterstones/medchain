@@ -77,3 +77,36 @@ def extract_medications_from_text(raw_text: str, score_cutoff: int = 75) -> list
             found_meds.append({"molecule": MEDICATIONS_VOCAB[i], "quantity": 1})
             
     return found_meds
+
+def extract_prescription_metadata(raw_text: str) -> dict:
+    """
+    Extrait les méta-données de l'ordonnance (Docteur, Patient, Date)
+    via des expressions régulières simples.
+    """
+    if not raw_text:
+        return {"doctor": "Medecin Inconnu", "patient": "Patient Inconnu", "date": "Date Inconnue"}
+        
+    # Cherche une date JJ/MM/AAAA ou JJ-MM-AAAA
+    date_match = re.search(r"\b(\d{2}[/.-]\d{2}[/.-]\d{4})\b", raw_text)
+    date = date_match.group(1) if date_match else "Date Inconnue"
+    
+    # Cherche "Signed by:" suivi potentiellement de "Dr." puis le nom
+    doctor_match = re.search(r"(?i)(?:signed by:?[\s]*)(?:dr\.?[\s]*)?([^\n\r]+)", raw_text)
+    if not doctor_match:
+        # Cherche juste Dr. ou Docteur suivi du nom sur la même ligne ou la suivante
+        doctor_match = re.search(r"(?i)(?:dr\.?|docteur)[\s]*([^\n\r]+)", raw_text)
+    
+    doctor = doctor_match.group(1).strip().title() if doctor_match else "Medecin Inconnu"
+    
+    # Cherche Patient, Patiënt, Name:, suivi du nom
+    patient_match = re.search(r"(?i)(?:patient|patiënt)(?:\s+name)?:?[\s]*([^\n\r]+)", raw_text)
+    if not patient_match:
+        patient_match = re.search(r"(?i)(?:m\.|mme|mr)[\s]*([^\n\r]+)", raw_text)
+        
+    patient = patient_match.group(1).strip().title() if patient_match else "Patient Inconnu"
+    
+    return {
+        "doctor": doctor,
+        "patient": patient,
+        "date": date
+    }

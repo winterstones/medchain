@@ -18,6 +18,14 @@ class MintUTXOsUseCase:
     async def execute(self, prescription_id: str, medications: List[Dict[str, Any]]) -> Tuple[List[UTXOModel], str]:
         logger.info(f"Début de la tokenisation pour l'ordonnance {prescription_id}")
 
+        # 0. Vérification d'Idempotence : L'ordonnance a-t-elle déjà été tokenisée ?
+        existing_utxos = await self.utxo_repository.get_by_prescription_id(prescription_id)
+        if existing_utxos:
+            logger.info("Ordonnance déjà tokenisée, retour des UTXOs existants (Idempotence).")
+            utxo_hashes = [u.utxo_id for u in existing_utxos]
+            merkle_tree = MerkleTree(utxo_hashes)
+            return existing_utxos, merkle_tree.root
+
         # 1. Utilisation du Domaine pour générer les UTXOs
         utxos = UTXOFactory.mint_utxos_from_prescription(prescription_id, medications)
         if not utxos:

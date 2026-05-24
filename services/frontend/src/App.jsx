@@ -1,6 +1,13 @@
 import { ShieldCheck, Activity, Hexagon, Search, Lock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 
+// Fonction helper pour générer un faux hash déterministe pour l'affichage visuel
+const getVisualHash = (str) => {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) hash = Math.imul(31, hash) + str.charCodeAt(i) | 0;
+  return "0x" + Math.abs(hash).toString(16).padEnd(8, '0') + "...";
+};
+
 function App() {
   const [activeTab, setActiveTab] = useState('doctor'); // 'doctor' ou 'pharmacist'
 
@@ -18,6 +25,7 @@ function App() {
   const [medications, setMedications] = useState([]);
   const [rawText, setRawText] = useState("");
   const [generatedPrescriptionId, setGeneratedPrescriptionId] = useState(null);
+  const [metadata, setMetadata] = useState(null);
 
   // --- ÉTAT DU MODE PHARMACIEN ---
   const [searchPrescriptionId, setSearchPrescriptionId] = useState("");
@@ -53,7 +61,7 @@ function App() {
     }
   };
   const resetDoctorState = () => {
-    setUploadStatus(null); setMedications([]); setRawText(""); setGeneratedPrescriptionId(null);
+    setUploadStatus(null); setMedications([]); setRawText(""); setGeneratedPrescriptionId(null); setMetadata(null);
   }
 
   const handleUpload = async () => {
@@ -97,6 +105,7 @@ function App() {
         setBlockchainStatus("Minting UTXOs...");
         setUploadStatus({ type: "success", message: "Analyse IA terminée. Génération de la Blockchain..." });
         if (data.medications) setMedications(data.medications);
+        if (data.metadata) setMetadata(data.metadata);
         if (data.raw_text) setRawText(data.raw_text);
       } else if (data.event === "utxo.token.issued") {
         setBlockchainStatus("Synced & Verified");
@@ -105,18 +114,25 @@ function App() {
         setGeneratedPrescriptionId(data.prescription_id);
         setUploadStatus({ type: "success", message: "Sécurisation terminée avec succès !" });
         ws.close();
+        
+        // Auto-recherche pour le pharmacien après le scan
+        if (activeTab === 'pharmacist') {
+          setSearchPrescriptionId(data.prescription_id);
+          handleSearchUtxos(data.prescription_id);
+        }
       }
     };
     return () => ws.close();
   }, [correlationId]);
 
   // --- HANDLERS PHARMACIEN ---
-  const handleSearchUtxos = async () => {
-    if (!searchPrescriptionId.trim()) return;
+  const handleSearchUtxos = async (overrideId = null) => {
+    const idToSearch = typeof overrideId === 'string' ? overrideId : searchPrescriptionId.trim();
+    if (!idToSearch) return;
     setIsSearching(true);
     setSpendStatus(null);
     try {
-      const response = await fetch(`http://localhost:8000/api/v1/utxos/${searchPrescriptionId}`);
+      const response = await fetch(`http://localhost:8000/api/v1/utxos/${idToSearch}`);
       if (response.ok) {
         const data = await response.json();
         setPharmacistUtxos(data.utxos || []);
@@ -249,16 +265,103 @@ function App() {
           {/* Colonne Droite: Status */}
           <div className="flex flex-col gap-6">
             <div className="flex flex-col p-6 border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon">
-              <h2 className="pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">STATUT BLOCKCHAIN</h2>
-              <div className="flex flex-col gap-4 text-sm">
-                <div className="flex justify-between"><span className="text-slate-400">Node Status:</span><span className={blockchainStatus === "Synced & Verified" ? "text-green-400 font-bold" : "text-brand-neon animate-pulse"}>{blockchainStatus}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">Merkle Root:</span><span className="font-mono text-slate-500 truncate max-w-[150px]" title={merkleRoot}>{merkleRoot}</span></div>
-                <div className="flex justify-between"><span className="text-slate-400">UTXOs générés:</span><span className="font-bold text-brand-neon">{utxosCount}</span></div>
+              <h2 className="pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">SÉCURITÉ BLOCKCHAIN</h2>
+              
+              {/* Explication éducative */}
+              <div className="p-3 mb-6 text-xs border rounded bg-brand-slate/30 border-brand-dimmed/50 text-slate-300">
+                <strong className="block mb-1 text-brand-neon">Pourquoi la Blockchain ? (Privacy by Design)</strong>
+                Les données médicales ne sont jamais stockées en clair. Chaque médicament est haché cryptographiquement. Si un fraudeur modifie une seule lettre, la <strong className="text-slate-100">Racine de Merkle</strong> change intégralement, prouvant la fraude instantanément.
               </div>
+
+              {/* État d'attente (Animation) */}
+              {blockchainStatus === "Processing AI/OCR..." && (
+                <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded border-brand-neon/50 bg-brand-neon/5">
+                  <div className="w-12 h-12 mb-4 border-t-2 border-b-2 rounded-full border-brand-neon animate-spin"></div>
+                  <p className="font-bold text-center text-brand-neon animate-pulse">Extraction en cours...</p>
+                  <p className="mt-2 text-[10px] text-center text-brand-neon/70">IA au travail & Calcul des empreintes</p>
+                </div>
+              )}
+              
+              {/* État d'attente initiale */}
+              {blockchainStatus === "Awaiting Sync" && (
+                <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded border-slate-700 bg-slate-800/30">
+                  <Activity size={32} className="mb-4 text-slate-500 opacity-50" />
+                  <p className="text-sm text-center text-slate-500">En attente d'une ordonnance...</p>
+                </div>
+              )}
+              
+              {/* Arbre de Merkle */}
+              {(blockchainStatus === "Minting UTXOs..." || blockchainStatus === "Synced & Verified") && (
+                <div className="flex flex-col items-center w-full">
+                  {/* Niveau 1: Médicaments & Hashs */}
+                  <div className="flex justify-center w-full gap-2 mb-2">
+                    {medications.slice(0, 2).map((m, i) => (
+                      <div key={i} className="flex flex-col items-center w-1/2">
+                        <div className="w-full px-2 py-1 text-xs font-bold text-center border rounded bg-slate-800 border-slate-600 text-slate-200 truncate" title={m.molecule}>
+                          {m.molecule}
+                        </div>
+                        <div className="w-px h-3 bg-brand-dimmed"></div>
+                        <div className="px-2 py-1 text-[10px] font-mono border rounded bg-brand-slate border-brand-dimmed text-brand-neon hover:bg-brand-neon/20 transition-colors cursor-help" title="Empreinte cryptographique unitaire">
+                          {getVisualHash(m.molecule)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {medications.length > 2 && (
+                    <div className="text-[10px] text-slate-500 mb-2 italic">... et {medications.length - 2} autres molécules</div>
+                  )}
+
+                  {/* Lignes convergentes vers la racine */}
+                  {medications.length > 0 && (
+                    <div className="relative flex justify-center w-full h-6">
+                      <div className="absolute top-0 w-1/2 h-full border-t-2 border-l-2 border-r-2 border-brand-dimmed rounded-t-xl opacity-50"></div>
+                      <div className="absolute top-0 w-px h-full bg-brand-dimmed"></div>
+                    </div>
+                  )}
+
+                  {/* Racine de Merkle */}
+                  <div className={`z-10 flex flex-col items-center w-full p-3 border-2 rounded-lg bg-brand-dark transition-all ${blockchainStatus === "Synced & Verified" ? "border-brand-neon shadow-[0_0_15px_rgba(0,255,170,0.2)]" : "border-slate-600"}`}>
+                    <span className="mb-1 text-[10px] font-bold uppercase text-brand-neon">Merkle Root {blockchainStatus === "Minting UTXOs..." && "(Calcul...)"}</span>
+                    <span className="font-mono text-xs text-center truncate w-full text-slate-300 select-all" title={merkleRoot}>
+                      {blockchainStatus === "Synced & Verified" ? merkleRoot : "0x................................"}
+                    </span>
+                  </div>
+
+                  {/* Recap stats */}
+                  {blockchainStatus === "Synced & Verified" && (
+                    <div className="flex items-center gap-4 mt-4 text-xs text-slate-400">
+                      <div className="flex items-center gap-1"><CheckCircle2 size={14} className="text-green-400"/> Validé</div>
+                      <div className="flex items-center gap-1"><Lock size={14} className="text-brand-neon"/> {utxosCount} UTXOs</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col p-6 border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon">
               <h2 className="pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">RÉSULTATS DE L'IA</h2>
+              
+              {metadata && (
+                <div className="mb-4 text-xs p-3 border rounded bg-brand-slate/30 border-brand-dimmed/50 text-slate-300">
+                  <div className="flex justify-between mb-1">
+                    <span className="text-slate-500">Médecin:</span>
+                    <span className="font-bold text-brand-neon">{metadata.doctor}</span>
+                  </div>
+                  <div className="flex justify-between mb-1">
+                    <span className="text-slate-500">Patient:</span>
+                    <span className="font-bold text-brand-neon">{metadata.patient}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Date:</span>
+                    <span className="font-bold text-brand-neon">{metadata.date}</span>
+                  </div>
+                  <p className="mt-2 text-[10px] text-center text-slate-500 italic border-t border-brand-dimmed/30 pt-2">
+                    *Ces métadonnées combinées aux médicaments forment le Hash cryptographique unique.
+                  </p>
+                </div>
+              )}
+
               {medications.length === 0 ? (
                 <span className="text-sm italic text-slate-500">Aucun médicament détecté.</span>
               ) : (
@@ -279,27 +382,73 @@ function App() {
       {/* ----------------- MODE PHARMACIEN ----------------- */}
       {activeTab === 'pharmacist' && (
         <main className="flex flex-col max-w-4xl gap-6 mx-auto w-full">
-          {/* Barre de recherche */}
+          {/* Barre de recherche et Scan */}
           <div className="p-6 border rounded-lg bg-slate-900/80 border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.15)] backdrop-blur-sm">
              <h2 className="flex items-center gap-2 pb-2 mb-4 text-lg text-blue-400 border-b border-blue-500/30">
               <Search size={20} />
-              RECHERCHE D'ORDONNANCE (DÉLIVRANCE)
+              IDENTIFICATION DE L'ORDONNANCE (DÉLIVRANCE)
             </h2>
-            <div className="flex gap-4">
-              <input 
-                type="text" 
-                value={searchPrescriptionId}
-                onChange={(e) => setSearchPrescriptionId(e.target.value)}
-                placeholder="Entrez l'ID de l'ordonnance (ex: a1b2c3d4...)" 
-                className="flex-1 px-4 py-3 border rounded outline-none bg-slate-950 border-blue-500/30 focus:border-blue-400 text-slate-200"
-              />
-              <button 
-                onClick={handleSearchUtxos}
-                disabled={isSearching}
-                className="px-8 py-3 font-bold text-white transition-colors bg-blue-600 rounded hover:bg-blue-500 disabled:opacity-50"
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Scan Zone */}
+              <div 
+                onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} onClick={() => fileInputRef.current.click()}
+                className={`flex flex-col items-center justify-center p-6 border-2 border-dashed rounded transition-colors cursor-pointer ${
+                  isDragging ? 'border-blue-400 bg-blue-400/10 text-blue-400' : 'border-blue-500/30 bg-slate-800/50 text-slate-400 hover:border-blue-400/50'
+                }`}
               >
-                {isSearching ? '...' : 'RECHERCHER'}
-              </button>
+                <input type="file" ref={fileInputRef} onChange={handleFileInput} className="hidden" accept="image/*,application/pdf" />
+                {selectedFile ? (
+                  <span className="font-bold text-blue-400 text-center text-sm">{selectedFile.name}</span>
+                ) : (
+                  <span className="text-sm text-center">Glissez l'ordonnance papier ou cliquez pour photographier</span>
+                )}
+                {selectedFile && !isUploading && (
+                  <button onClick={(e) => { e.stopPropagation(); handleUpload(); }} className="mt-4 px-4 py-2 bg-blue-600 text-white font-bold rounded hover:bg-blue-500 text-xs transition-colors">
+                    Lancer la vérification
+                  </button>
+                )}
+                {isUploading && (
+                  <span className="mt-4 text-xs font-bold text-blue-400 animate-pulse">Envoi de l'image...</span>
+                )}
+                
+                {/* Feedback WebSocket & Erreurs */}
+                {!isUploading && blockchainStatus !== "Awaiting Sync" && blockchainStatus !== "Synced & Verified" && (
+                  <div className="flex flex-col items-center mt-4">
+                    <div className="w-6 h-6 mb-2 border-t-2 border-b-2 border-blue-400 rounded-full animate-spin"></div>
+                    <span className="text-xs font-bold text-blue-400 animate-pulse">
+                      {blockchainStatus === "Processing AI/OCR..." ? "IA: Extraction et Hachage..." : "Vérification Blockchain..."}
+                    </span>
+                  </div>
+                )}
+                
+                {uploadStatus && uploadStatus.type === 'error' && (
+                  <p className="mt-4 text-xs text-red-400">
+                    {uploadStatus.message}
+                  </p>
+                )}
+              </div>
+
+              {/* Manual Input Zone */}
+              <div className="flex flex-col justify-center border-t md:border-t-0 md:border-l border-blue-500/30 pt-6 md:pt-0 md:pl-6">
+                <span className="text-xs text-slate-500 mb-2 font-bold uppercase">Ou saisie manuelle de l'ID cryptographique</span>
+                <div className="flex flex-col gap-3">
+                  <input 
+                    type="text" 
+                    value={searchPrescriptionId}
+                    onChange={(e) => setSearchPrescriptionId(e.target.value)}
+                    placeholder="ex: a1b2c3d4..." 
+                    className="w-full px-4 py-2 text-sm border rounded outline-none bg-slate-950 border-blue-500/30 focus:border-blue-400 text-slate-200"
+                  />
+                  <button 
+                    onClick={() => handleSearchUtxos()}
+                    disabled={isSearching}
+                    className="w-full px-4 py-2 text-sm font-bold text-white transition-colors bg-blue-600 rounded hover:bg-blue-500 disabled:opacity-50"
+                  >
+                    {isSearching ? '...' : 'RECHERCHER'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
