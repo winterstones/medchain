@@ -1,4 +1,4 @@
-import { Search, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
+import { Search, AlertTriangle, CheckCircle2, Lock, Upload, Package } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { useWebSocket } from '../hooks/useWebSocket';
 
@@ -71,7 +71,7 @@ export function PharmacyPortal({ initialPrescriptionId, authToken, activeTab }) 
   useWebSocket({
     correlationId,
     activeTab,
-    setBlockchainStatus: () => {}, // Not used here
+    setBlockchainStatus: () => {},
     onScanned: (data) => {
       setSpendStatus({ type: "success", message: "Analyse terminée, recherche des boîtes..." });
     },
@@ -138,16 +138,18 @@ export function PharmacyPortal({ initialPrescriptionId, authToken, activeTab }) 
   };
 
   return (
-    <main className="flex flex-col max-w-4xl gap-6 mx-auto w-full">
+    <main className="flex flex-col max-w-4xl gap-6 mx-auto w-full mt-6 rhine-appear">
       {/* Barre de recherche et Scan */}
-      <div className="p-6 border rounded-lg bg-slate-900/80 border-blue-500/30 shadow-[0_0_20px_rgba(59,130,246,0.15)] backdrop-blur-sm">
-        <h2 className="flex items-center gap-2 pb-2 mb-4 text-lg text-blue-400 border-b border-blue-500/30">
-          <Search size={20} />
-          IDENTIFICATION DE L'ORDONNANCE (DÉLIVRANCE)
+      <div className="rhine-panel-accent p-6">
+        <h2 className="flex items-center gap-2 pb-3 mb-5 text-sm font-display font-bold uppercase tracking-[0.15em] text-rhine-charcoal border-b border-rhine-border/40">
+          <div className="w-8 h-8 rounded-lg bg-rhine-accent/10 flex items-center justify-center">
+            <Search size={18} className="text-rhine-accent" />
+          </div>
+          Identification de l'ordonnance
         </h2>
         
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-slate-400 mb-2">
+          <p className="text-xs text-rhine-steel">
             Veuillez saisir le code d'identification de l'ordonnance (ex: MC-A7F3B2) inscrit par le médecin.
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
@@ -156,76 +158,115 @@ export function PharmacyPortal({ initialPrescriptionId, authToken, activeTab }) 
               value={searchPrescriptionId}
               onChange={(e) => setSearchPrescriptionId(e.target.value.toUpperCase())}
               placeholder="ex: MC-A7F3B2" 
-              className="flex-1 px-4 py-3 text-lg font-bold tracking-widest border rounded outline-none bg-slate-950 border-blue-500/30 focus:border-blue-400 text-white placeholder:text-slate-700"
+              className="flex-1 px-4 py-3 text-lg font-display font-bold tracking-widest rounded-md outline-none bg-rhine-bg border-2 border-rhine-border focus:border-rhine-accent text-rhine-charcoal placeholder:text-rhine-muted/50 transition-colors"
             />
             <button 
               onClick={() => handleSearchUtxos()}
               disabled={isSearching}
-              className="px-8 py-3 text-sm font-bold text-white transition-colors bg-blue-600 rounded hover:bg-blue-500 disabled:opacity-50"
+              className="rhine-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSearching ? 'RECHERCHE...' : 'RECHERCHER'}
+              {isSearching ? 'Recherche...' : 'Rechercher'}
             </button>
+          </div>
+
+          {/* Separator */}
+          <div className="relative flex items-center justify-center my-1">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-rhine-border/60"></div>
+            </div>
+            <span className="relative px-3 text-[10px] font-bold uppercase tracking-wider bg-rhine-surface text-rhine-muted">OU</span>
+          </div>
+
+          <p className="text-xs text-rhine-steel">
+            Si le médecin a oublié d'écrire le code, vous pouvez scanner l'ordonnance papier ci-dessous pour identifier ses médicaments via l'IA déterministe.
+          </p>
+
+          {/* Drop Zone */}
+          <div 
+            onDragEnter={handleDragEnter} 
+            onDragOver={handleDragOver} 
+            onDragLeave={handleDragLeave} 
+            onDrop={handleDrop} 
+            onClick={() => fileInputRef.current.click()}
+            className={`flex flex-col items-center justify-center h-24 border-2 border-dashed rounded-lg transition-all duration-200 cursor-pointer group ${
+              isDragging 
+                ? 'border-rhine-accent bg-rhine-accent/5' 
+                : 'border-rhine-border bg-rhine-bg/50 hover:border-rhine-accent/40 hover:bg-rhine-accent/5'
+            }`}
+          >
+            <input type="file" ref={fileInputRef} onChange={handleFileInput} className="hidden" accept="image/*,application/pdf" />
+            <Upload size={20} className="mb-1.5 text-rhine-muted group-hover:text-rhine-accent transition-colors" />
+            <span className="text-[11px] font-medium text-rhine-steel text-center px-4">
+              {isUploading ? 'Transmission et Analyse IA en cours...' : 'Glissez-déposez ou cliquez pour scanner l\'ordonnance'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Alertes & Erreurs */}
+      {/* Alertes & Status */}
       {spendStatus && (
-        <div className={`p-4 border rounded-lg flex items-center gap-3 ${
-          spendStatus.type === 'error' ? 'bg-red-950/50 border-red-500/50 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.3)]' : 'bg-green-950/50 border-green-500/50 text-green-400 shadow-[0_0_15px_rgba(34,197,94,0.3)]'
+        <div className={`p-4 rounded-lg flex items-center gap-3 ${
+          spendStatus.type === 'error' 
+            ? 'bg-red-50 border border-red-200 text-red-700' 
+            : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
         }`}>
-          {spendStatus.type === 'error' ? <AlertTriangle /> : <CheckCircle2 />}
-          <span className="font-bold">{spendStatus.message}</span>
+          {spendStatus.type === 'error' ? <AlertTriangle size={20} /> : <CheckCircle2 size={20} />}
+          <span className="font-semibold text-sm">{spendStatus.message}</span>
         </div>
       )}
 
       {/* Affichage des UTXOs */}
       {pharmacistUtxos.length > 0 && (
-        <div className="p-6 border rounded-lg bg-slate-900/80 border-blue-500/30">
-          <div className="flex items-center justify-between pb-4 mb-4 border-b border-blue-500/30">
-            <h3 className="text-lg text-slate-300">Boîtes Sécurisées (UTXOs) trouvées : <span className="font-bold text-blue-400">{pharmacistUtxos.length}</span></h3>
+        <div className="rhine-panel-accent p-6">
+          <div className="flex items-center justify-between pb-4 mb-4 border-b border-rhine-border/40">
+            <div className="flex items-center gap-2">
+              <Package size={18} className="text-rhine-accent" />
+              <h3 className="text-sm font-display font-bold text-rhine-charcoal uppercase tracking-wider">
+                Boîtes Sécurisées (UTXOs) : <span className="text-rhine-accent">{pharmacistUtxos.length}</span>
+              </h3>
+            </div>
             
             {pharmacistUtxos.some(u => !u.is_spent) && (
               <button 
                 onClick={() => handleSpendUtxos()}
                 disabled={isSpending}
-                className="flex items-center gap-2 px-6 py-2 font-bold text-white transition-all bg-green-600 rounded shadow-lg hover:bg-green-500 hover:shadow-green-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-2 rhine-btn-primary text-xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Lock size={18} />
-                {isSpending ? 'VALIDATION...' : 'TOUT DÉLIVRER'}
+                <Lock size={14} />
+                {isSpending ? 'Validation...' : 'Tout Délivrer'}
               </button>
             )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {pharmacistUtxos.map((utxo) => (
-              <div key={utxo.utxo_id} className={`p-4 border rounded-lg relative overflow-hidden transition-all ${
+              <div key={utxo.utxo_id} className={`p-4 rounded-lg relative overflow-hidden transition-all border ${
                 utxo.is_spent 
-                  ? 'border-red-500/30 bg-red-950/20 opacity-75' 
-                  : 'border-green-500/40 bg-green-950/20 hover:border-green-400/60'
+                  ? 'border-red-200 bg-red-50/50 opacity-75' 
+                  : 'border-emerald-200 bg-emerald-50/30 hover:border-rhine-accent/40 hover:shadow-rhine'
               }`}>
                 {/* Badge de statut */}
-                <div className={`absolute top-0 right-0 px-3 py-1 text-xs font-bold rounded-bl-lg ${
-                  utxo.is_spent ? 'bg-red-500/20 text-red-400' : 'bg-green-500/20 text-green-400'
+                <div className={`absolute top-0 right-0 px-3 py-1 text-[10px] font-bold rounded-bl-lg tracking-wider ${
+                  utxo.is_spent ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'
                 }`}>
                   {utxo.is_spent ? 'DÉJÀ DÉLIVRÉE' : 'DISPONIBLE'}
                 </div>
 
-                <div className="mb-2">
-                  <span className="text-xs text-slate-500">MÉDICAMENT (HASH)</span>
-                  <p className="font-mono text-sm truncate text-slate-300" title={utxo.molecule_hash}>
+                <div className="mb-2 mt-2">
+                  <span className="rhine-label">Médicament (Hash)</span>
+                  <p className="font-mono text-xs truncate text-rhine-charcoal mt-0.5" title={utxo.molecule_hash}>
                     {utxo.molecule_hash}
                   </p>
                 </div>
                 
-                <div className="grid grid-cols-2 gap-2 mt-4 text-xs text-slate-400">
+                <div className="grid grid-cols-2 gap-2 mt-3 text-[11px]">
                   <div>
-                    <span>UTXO ID:</span>
-                    <p className="font-mono truncate">{utxo.utxo_id.substring(0, 16)}...</p>
+                    <span className="rhine-label">UTXO ID</span>
+                    <p className="font-mono text-rhine-steel mt-0.5 truncate">{utxo.utxo_id.substring(0, 16)}...</p>
                   </div>
                   <div>
-                    <span>Généré le:</span>
-                    <p>{new Date(utxo.created_at).toLocaleDateString()}</p>
+                    <span className="rhine-label">Généré le</span>
+                    <p className="text-rhine-steel mt-0.5">{new Date(utxo.created_at).toLocaleDateString()}</p>
                   </div>
                 </div>
                 
@@ -233,7 +274,7 @@ export function PharmacyPortal({ initialPrescriptionId, authToken, activeTab }) 
                   <button 
                     onClick={() => handleSpendUtxos([utxo.utxo_id])}
                     disabled={isSpending}
-                    className="w-full py-2 mt-4 text-xs font-bold transition-colors border rounded text-slate-200 bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50"
+                    className="w-full py-2 mt-4 text-[10px] font-bold uppercase tracking-wider transition-all rounded-md border border-rhine-border text-rhine-steel bg-rhine-surface hover:border-rhine-accent hover:text-rhine-accent disabled:opacity-50"
                   >
                     Délivrer uniquement cette boîte
                   </button>

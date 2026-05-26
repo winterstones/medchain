@@ -1,4 +1,4 @@
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Upload, FileText } from 'lucide-react';
 import { useState, useRef } from 'react';
 import { MerkleTreeViewer } from './MerkleTreeViewer';
 import { AIResultViewer } from './AIResultViewer';
@@ -93,7 +93,6 @@ export function DoctorPortal({ activeTab, authToken, onUploadSuccess }) {
       setGeneratedPrescriptionId(data.prescription_id);
       setUploadStatus({ type: "success", message: "Sécurisation terminée avec succès !" });
       
-      // Remonter l'ID au parent (App) pour pré-remplir le côté pharmacien si besoin
       if (onUploadSuccess) {
         onUploadSuccess(data.prescription_id);
       }
@@ -101,47 +100,61 @@ export function DoctorPortal({ activeTab, authToken, onUploadSuccess }) {
   });
 
   return (
-    <main className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-3">
-      {/* Colonne Gauche: Scan */}
-      <div className="relative col-span-1 p-6 overflow-hidden border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon flex flex-col">
-        <h2 className="flex items-center gap-2 pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">
-          <ShieldCheck size={20} />
-          SCANNER D'ORDONNANCE (ÉMISSION)
+    <main className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-3 mt-6 rhine-appear">
+      {/* Colonne Gauche: Scanner */}
+      <div className="col-span-1 rhine-panel-accent p-6 flex flex-col">
+        <h2 className="flex items-center gap-2 pb-3 mb-5 text-sm font-display font-bold uppercase tracking-[0.15em] text-rhine-charcoal border-b border-rhine-border/40">
+          <div className="w-8 h-8 rounded-lg bg-rhine-accent/10 flex items-center justify-center">
+            <ShieldCheck size={18} className="text-rhine-accent" />
+          </div>
+          Scanner d'ordonnance
         </h2>
+
+        {/* Drop Zone */}
         <div 
           onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} onClick={() => fileInputRef.current.click()}
-          className={`flex flex-col items-center justify-center h-48 border-2 border-dashed rounded transition-colors duration-200 cursor-pointer ${
-            isDragging ? 'border-brand-neon bg-brand-neon/10 text-brand-neon' : 'border-brand-dimmed/30 bg-brand-slate/30 text-slate-500'
+          className={`flex flex-col items-center justify-center h-48 border-2 border-dashed rounded-lg transition-all duration-300 cursor-pointer group ${
+            isDragging 
+              ? 'border-rhine-accent bg-rhine-accent/5 scale-[1.01]' 
+              : 'border-rhine-border hover:border-rhine-accent/40 bg-rhine-bg/50 hover:bg-rhine-accent/5'
           }`}
         >
           <input type="file" ref={fileInputRef} onChange={handleFileInput} className="hidden" accept="image/*,application/pdf" />
           {selectedFile ? (
-            <span className="font-bold text-brand-neon text-center">Fichier prêt : {selectedFile.name}</span>
+            <div className="flex flex-col items-center gap-2">
+              <div className="w-10 h-10 rounded-lg bg-rhine-accent/10 flex items-center justify-center">
+                <FileText size={20} className="text-rhine-accent" />
+              </div>
+              <span className="font-semibold text-rhine-accent text-center text-sm">{selectedFile.name}</span>
+              <span className="text-[10px] text-rhine-muted">Fichier prêt pour l'analyse</span>
+            </div>
           ) : (
-            <span>[ GLISSEZ-DÉPOSEZ LE FICHIER ICI ]</span>
+            <div className="flex flex-col items-center gap-2">
+              <div className="w-12 h-12 rounded-xl bg-rhine-panel flex items-center justify-center group-hover:bg-rhine-accent/10 transition-colors">
+                <Upload size={22} className="text-rhine-muted group-hover:text-rhine-accent transition-colors" />
+              </div>
+              <span className="text-sm font-medium text-rhine-steel">Glissez-déposez le fichier ici</span>
+              <span className="text-[10px] text-rhine-muted">ou cliquez pour sélectionner</span>
+            </div>
           )}
         </div>
         
         {selectedFile && (
-          <div className="flex flex-col items-center gap-4 mt-6">
+          <div className="flex flex-col items-center gap-3 mt-5">
             <button
               onClick={handleUpload} disabled={isUploading}
-              className={`px-6 py-2 border rounded font-bold uppercase tracking-widest transition-all ${
-                isUploading ? 'border-brand-dimmed text-brand-dimmed cursor-not-allowed' : 'border-brand-neon text-brand-neon hover:bg-brand-neon hover:text-brand-dark shadow-neon'
+              className={`w-full rhine-btn ${
+                isUploading 
+                  ? 'bg-rhine-panel text-rhine-muted cursor-not-allowed' 
+                  : 'rhine-btn-primary'
               }`}
             >
-              {isUploading ? 'Transmission...' : 'Initier le scan IA'}
+              {isUploading ? 'Transmission...' : 'Initier le Scan IA'}
             </button>
             {uploadStatus && (
-              <p className={`text-sm text-center ${uploadStatus.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+              <p className={`text-xs text-center font-medium ${uploadStatus.type === 'success' ? 'text-rhine-success' : 'text-rhine-danger'}`}>
                 {uploadStatus.message}
               </p>
-            )}
-            {generatedPrescriptionId && (
-              <div className="p-3 mt-4 text-sm text-center border rounded bg-brand-neon/10 border-brand-neon/50">
-                <p className="text-slate-400">ID Ordonnance à transmettre au patient :</p>
-                <p className="font-bold select-all text-brand-neon">{generatedPrescriptionId}</p>
-              </div>
             )}
           </div>
         )}
@@ -149,75 +162,95 @@ export function DoctorPortal({ activeTab, authToken, onUploadSuccess }) {
 
       {/* Colonne Droite: Status */}
       <div className="grid grid-cols-1 md:grid-cols-2 col-span-1 lg:col-span-2 gap-6">
-        <div className="flex flex-col p-6 border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon">
-          <h2 className="pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">SÉCURITÉ BLOCKCHAIN</h2>
+        <div className="flex flex-col rhine-panel-accent p-6">
+          <h2 className="flex items-center gap-2 pb-3 mb-5 text-sm font-display font-bold uppercase tracking-[0.15em] text-rhine-charcoal border-b border-rhine-border/40">
+            <div className="w-1 h-4 bg-rhine-accent rounded-full"></div>
+            Sécurité Blockchain
+          </h2>
           
           {/* Explication éducative */}
-          <div className="p-3 mb-4 text-xs border rounded bg-brand-slate/30 border-brand-dimmed/50 text-slate-300">
-            <strong className="block mb-1 text-brand-neon">Pourquoi la Blockchain ? (Privacy by Design)</strong>
-            Les données médicales ne sont jamais stockées en clair. Chaque médicament est haché cryptographiquement. Si un fraudeur modifie une seule lettre, la <strong className="text-slate-100">Racine de Merkle</strong> change intégralement, prouvant la fraude instantanément.
+          <div className="p-3 mb-4 rounded-md bg-rhine-bg border border-rhine-border/40">
+            <strong className="block mb-1 text-xs text-rhine-accent font-semibold">Pourquoi la Blockchain ? (Privacy by Design)</strong>
+            <p className="text-[11px] leading-relaxed text-rhine-steel">
+              Les données médicales ne sont jamais stockées en clair. Chaque médicament est haché cryptographiquement. Si un fraudeur modifie une seule lettre, la <strong className="text-rhine-charcoal">Racine de Merkle</strong> change intégralement, prouvant la fraude instantanément.
+            </p>
           </div>
 
-          <div className="p-3 mb-6 text-xs border rounded bg-amber-900/30 border-amber-500/50 text-amber-200/80">
-            <strong className="block mb-1 text-amber-400">Note sur l'Architecture (Consensus)</strong>
-            Cette démo utilise un <strong>Proof of Work (PoW)</strong> pour simuler visuellement le temps de minage d'un bloc. Dans un véritable réseau de santé privé (Consortium), un <strong>Proof of Authority (PoA)</strong> serait le choix logique pour une validation instantanée et sans gaspillage énergétique.
+          <div className="p-3 mb-5 rounded-md bg-amber-50 border border-amber-200/60">
+            <strong className="block mb-1 text-xs text-amber-700 font-semibold">Note sur l'Architecture (Consensus)</strong>
+            <p className="text-[11px] leading-relaxed text-amber-700/80">
+              Cette démo utilise un <strong>Proof of Work (PoW)</strong> pour simuler visuellement le temps de minage d'un bloc. Dans un véritable réseau de santé privé (Consortium), un <strong>Proof of Authority (PoA)</strong> serait le choix logique.
+            </p>
           </div>
 
           {/* Pipeline Status */}
           {blockchainStatus !== "Awaiting Sync" && (
-            <div className="flex justify-between items-center mb-6 text-[10px] sm:text-xs font-bold">
+            <div className="flex justify-between items-center mb-6 text-[10px] sm:text-xs font-semibold">
               {/* Step 1 */}
-              <div className={`flex flex-col items-center transition-colors ${blockchainStatus === 'Processing AI/OCR...' ? 'text-brand-neon animate-pulse' : 'text-green-400'}`}>
-                <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center mb-1 ${blockchainStatus === 'Processing AI/OCR...' ? 'border-brand-neon' : 'border-green-400 bg-green-400/20'}`}>1</div>
+              <div className={`flex flex-col items-center transition-colors ${blockchainStatus === 'Processing AI/OCR...' ? 'text-rhine-accent' : 'text-rhine-success'}`}>
+                <div className={`w-7 h-7 rounded-full border-2 flex items-center justify-center mb-1 font-bold ${
+                  blockchainStatus === 'Processing AI/OCR...' 
+                    ? 'border-rhine-accent bg-rhine-accent/10 animate-pulse-slow' 
+                    : 'border-rhine-success bg-rhine-success/10'
+                }`}>1</div>
                 <span>Extraction IA</span>
               </div>
-              <div className={`flex-1 h-px mx-2 transition-colors ${blockchainStatus === 'Processing AI/OCR...' ? 'bg-brand-dimmed' : 'bg-green-400/50'}`}></div>
+              <div className={`flex-1 h-px mx-2 transition-colors ${blockchainStatus === 'Processing AI/OCR...' ? 'bg-rhine-border' : 'bg-rhine-success/40'}`}></div>
               
               {/* Step 2 */}
-              <div className={`flex flex-col items-center transition-colors ${blockchainStatus === 'Processing AI/OCR...' ? 'text-slate-600' : (blockchainStatus === 'Minting UTXOs...' ? 'text-brand-neon animate-pulse' : 'text-green-400')}`}>
-                <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center mb-1 ${blockchainStatus === 'Processing AI/OCR...' ? 'border-slate-600' : (blockchainStatus === 'Minting UTXOs...' ? 'border-brand-neon' : 'border-green-400 bg-green-400/20')}`}>2</div>
+              <div className={`flex flex-col items-center transition-colors ${
+                blockchainStatus === 'Processing AI/OCR...' ? 'text-rhine-muted' : (blockchainStatus === 'Minting UTXOs...' ? 'text-rhine-accent' : 'text-rhine-success')
+              }`}>
+                <div className={`w-7 h-7 rounded-full border-2 flex items-center justify-center mb-1 font-bold ${
+                  blockchainStatus === 'Processing AI/OCR...' ? 'border-rhine-border' : (blockchainStatus === 'Minting UTXOs...' ? 'border-rhine-accent bg-rhine-accent/10 animate-pulse-slow' : 'border-rhine-success bg-rhine-success/10')
+                }`}>2</div>
                 <span>Création UTXOs</span>
               </div>
-              <div className={`flex-1 h-px mx-2 transition-colors ${blockchainStatus === 'Synced & Verified' ? 'bg-green-400/50' : 'bg-brand-dimmed'}`}></div>
+              <div className={`flex-1 h-px mx-2 transition-colors ${blockchainStatus === 'Synced & Verified' ? 'bg-rhine-success/40' : 'bg-rhine-border'}`}></div>
               
               {/* Step 3 */}
-              <div className={`flex flex-col items-center transition-colors ${blockchainStatus === 'Synced & Verified' ? 'text-green-400' : 'text-slate-600'}`}>
-                <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center mb-1 ${blockchainStatus === 'Synced & Verified' ? 'border-green-400 bg-green-400/20' : 'border-slate-600'}`}>3</div>
+              <div className={`flex flex-col items-center transition-colors ${blockchainStatus === 'Synced & Verified' ? 'text-rhine-success' : 'text-rhine-muted'}`}>
+                <div className={`w-7 h-7 rounded-full border-2 flex items-center justify-center mb-1 font-bold ${
+                  blockchainStatus === 'Synced & Verified' ? 'border-rhine-success bg-rhine-success/10' : 'border-rhine-border'
+                }`}>3</div>
                 <span>Validation Merkle</span>
               </div>
             </div>
           )}
 
-          {/* État d'attente (Animation) */}
+          {/* Processing State */}
           {blockchainStatus === "Processing AI/OCR..." && (
-            <div className="flex flex-col items-center justify-center p-6 border border-dashed rounded border-brand-neon/50 bg-brand-neon/5">
-              <div className="w-8 h-8 mb-4 border-t-2 border-b-2 rounded-full border-brand-neon animate-spin"></div>
-              <p className="font-bold text-center text-sm text-brand-neon animate-pulse">Extraction en cours...</p>
-              <p className="mt-1 text-[10px] text-center text-brand-neon/70">Le LLM analyse le document...</p>
+            <div className="flex flex-col items-center justify-center p-6 rounded-lg border border-rhine-accent/20 bg-rhine-accent/5">
+              <div className="w-8 h-8 mb-3 border-t-2 border-b-2 rounded-full border-rhine-accent animate-spin"></div>
+              <p className="font-semibold text-center text-sm text-rhine-accent">Extraction en cours...</p>
+              <p className="mt-1 text-[10px] text-center text-rhine-accent/60">Le LLM analyse le document...</p>
             </div>
           )}
           
-          {/* État d'attente initiale */}
+          {/* Awaiting State */}
           {blockchainStatus === "Awaiting Sync" && (
-            <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded border-slate-700 bg-slate-800/30">
-              <p className="text-sm text-center text-slate-500">En attente d'une ordonnance...</p>
+            <div className="flex flex-col items-center justify-center p-8 rounded-lg border border-dashed border-rhine-border bg-rhine-bg/50">
+              <div className="w-10 h-10 rounded-full bg-rhine-panel flex items-center justify-center mb-3">
+                <FileText size={18} className="text-rhine-muted" />
+              </div>
+              <p className="text-sm text-center text-rhine-muted">En attente d'une ordonnance...</p>
             </div>
           )}
 
-          {/* Action Manuelle Requise: Short ID */}
+          {/* Action Requise: Short ID */}
           {generatedPrescriptionId && blockchainStatus === "Synced & Verified" && (
-            <div className="p-4 mb-6 border-2 border-brand-neon bg-brand-neon/10 rounded-xl text-center">
-              <h3 className="text-brand-neon font-bold text-lg mb-2 flex items-center justify-center gap-2">
-                <ShieldCheck className="w-5 h-5" /> 
-                ACTION REQUISE : ANNOTATION PAPIER
+            <div className="p-5 mb-5 rounded-lg bg-rhine-accent/5 border-2 border-rhine-accent text-center">
+              <h3 className="text-rhine-accent font-bold text-sm mb-2 flex items-center justify-center gap-2 uppercase tracking-wider">
+                <ShieldCheck className="w-4 h-4" /> 
+                Action Requise : Annotation Papier
               </h3>
-              <p className="text-slate-200 text-sm mb-4">
+              <p className="text-rhine-steel text-xs mb-4">
                 Veuillez écrire lisiblement le code d'identification suivant sur l'ordonnance papier avant de la remettre au patient :
               </p>
-              <div className="text-4xl font-black text-white tracking-widest bg-brand-dark py-3 px-6 rounded-lg inline-block border border-brand-neon/50 shadow-[0_0_15px_rgba(45,212,191,0.3)]">
+              <div className="text-3xl font-display font-black text-rhine-charcoal tracking-widest bg-white py-3 px-6 rounded-lg inline-block border-2 border-rhine-accent shadow-rhine-accent">
                 {generatedPrescriptionId}
               </div>
-              <p className="text-slate-400 text-xs mt-4">
+              <p className="text-rhine-muted text-[10px] mt-3">
                 Ce code déterministe servira à la pharmacie pour retrouver les boîtes sécurisées sur la blockchain.
               </p>
             </div>

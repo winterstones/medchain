@@ -26,13 +26,14 @@ class MintUTXOsUseCase:
         existing_utxos = await self.utxo_repository.get_by_content_hash(content_hash)
         if existing_utxos:
             logger.info("Ordonnance déjà tokenisée, retour des UTXOs existants (Idempotence).")
+            original_prescription_id = existing_utxos[0].prescription_id
             utxo_hashes = [u.utxo_id for u in existing_utxos]
             merkle_tree = MerkleTree(utxo_hashes)
             
             # Publier l'événement au WebSocket (car la transaction ne passera pas par le mempool/mineur)
             from src.infrastructure.p2p.node import p2p_node
             tx_payload = {
-                "prescription_id": prescription_id,
+                "prescription_id": original_prescription_id,
                 "merkle_root": merkle_tree.root,
                 "utxos": [u.model_dump(mode="json") for u in existing_utxos]
             }

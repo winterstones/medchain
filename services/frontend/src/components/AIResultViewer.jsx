@@ -1,36 +1,44 @@
 export function AIResultViewer({ metadata, medications }) {
   return (
-    <div className="flex flex-col p-6 border rounded-lg border-brand-dimmed bg-brand-dark/80 backdrop-blur-sm shadow-neon">
-      <h2 className="pb-2 mb-4 text-lg border-b text-brand-neon border-brand-dimmed/50">RÉSULTATS DE L'IA</h2>
+    <div className="rhine-panel-accent p-5">
+      <h2 className="flex items-center gap-2 pb-3 mb-4 text-sm font-display font-bold uppercase tracking-[0.15em] text-rhine-charcoal border-b border-rhine-border/40">
+        <div className="w-1 h-4 bg-rhine-accent rounded-full"></div>
+        Résultats de l'IA
+      </h2>
       
       {metadata && (
-        <div className="mb-4 text-xs p-3 border rounded bg-brand-slate/30 border-brand-dimmed/50 text-slate-300">
-          <div className="flex justify-between mb-1">
-            <span className="text-slate-500">Médecin:</span>
-            <span className="font-bold text-brand-neon">{metadata.doctor}</span>
+        <div className="mb-4 p-3 rounded-md bg-rhine-bg border border-rhine-border/40">
+          <div className="space-y-2">
+            <div className="flex justify-between items-center">
+              <span className="rhine-label">Médecin</span>
+              <span className="text-xs font-semibold text-rhine-charcoal">{metadata.doctor}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="rhine-label">Patient</span>
+              <span className="text-xs font-semibold text-rhine-charcoal">{metadata.patient}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="rhine-label">Date</span>
+              <span className="text-xs font-semibold text-rhine-charcoal">{metadata.date}</span>
+            </div>
           </div>
-          <div className="flex justify-between mb-1">
-            <span className="text-slate-500">Patient:</span>
-            <span className="font-bold text-brand-neon">{metadata.patient}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Date:</span>
-            <span className="font-bold text-brand-neon">{metadata.date}</span>
-          </div>
-          <p className="mt-2 text-[10px] text-center text-slate-500 italic border-t border-brand-dimmed/30 pt-2">
+          <p className="mt-3 text-[10px] text-center text-rhine-muted italic border-t border-rhine-border/30 pt-2">
             *Ces métadonnées combinées aux médicaments forment le Hash cryptographique unique.
           </p>
         </div>
       )}
 
       {medications.length === 0 ? (
-        <span className="text-sm italic text-slate-500">Aucun médicament détecté.</span>
+        <span className="text-sm italic text-rhine-muted">Aucun médicament détecté.</span>
       ) : (
-        <div className="flex flex-col gap-3 overflow-y-auto max-h-48">
+        <div className="flex flex-col gap-2 overflow-y-auto max-h-48">
           {medications.map((med, index) => (
-            <div key={index} className="flex items-center justify-between p-2 text-sm border rounded bg-brand-slate/20 border-brand-dimmed/50">
-              <span className="font-bold text-slate-300">{med.molecule}</span>
-              <span className="text-brand-neon">Qté: {med.quantity}</span>
+            <div key={index} className="flex items-center justify-between p-3 text-sm rounded-md bg-rhine-bg border border-rhine-border/40 hover:border-rhine-accent/30 transition-colors">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-rhine-accent"></div>
+                <span className="font-semibold text-rhine-charcoal">{med.molecule}</span>
+              </div>
+              <span className="rhine-tag bg-rhine-accent/10 text-rhine-accent">Qté: {med.quantity}</span>
             </div>
           ))}
         </div>

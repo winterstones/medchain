@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Box, Clock, CheckCircle, Search, Layers, Server } from 'lucide-react';
+import { Box, Clock, CheckCircle, Search, Layers, Server, ChevronDown, ChevronUp } from 'lucide-react';
 import { useBlockchainStats } from '../hooks/useBlockchainStats';
 
 export function Explorer() {
@@ -38,112 +38,132 @@ export function Explorer() {
     const interval = setInterval(() => {
       fetchBlocks();
       fetchNetwork();
-    }, 5000); // Polling every 5 seconds
+    }, 5000);
     return () => clearInterval(interval);
   }, []);
 
   if (loading && blocks.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-slate-400">
-        <div className="w-8 h-8 mb-4 border-2 rounded-full border-brand-neon border-t-transparent animate-spin"></div>
-        <p>Synchronisation avec le réseau P2P...</p>
+      <div className="flex flex-col items-center justify-center p-16 text-rhine-muted mt-6">
+        <div className="w-8 h-8 mb-4 border-2 rounded-full border-rhine-accent border-t-transparent animate-spin"></div>
+        <p className="font-medium">Synchronisation avec le réseau P2P...</p>
       </div>
     );
   }
 
   if (error) {
-    return <div className="p-4 text-red-400 border border-red-500/30 bg-red-900/20 rounded-xl">{error}</div>;
+    return <div className="p-4 text-red-700 border border-red-200 bg-red-50 rounded-lg mt-6 font-medium">{error}</div>;
   }
 
   return (
-    <div className="flex flex-col h-full animate-in fade-in slide-in-from-bottom-4">
+    <div className="flex flex-col mt-6 rhine-appear">
       
-      <div className="flex items-center justify-between mb-6">
+      {/* Header Section */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Layers className="text-brand-neon" />
+          <h2 className="text-xl font-display font-bold text-rhine-charcoal flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-rhine-accent/10 flex items-center justify-center">
+              <Layers size={18} className="text-rhine-accent" />
+            </div>
             Blockchain Explorer
           </h2>
-          <p className="text-xs text-slate-400 mt-1">Registre public immuable et décentralisé</p>
+          <p className="text-xs text-rhine-muted mt-1 ml-10">Registre public immuable et décentralisé</p>
         </div>
+
         <div className="flex flex-col items-end gap-2">
           {networkInfo && (
-            <div className="flex items-center gap-2 bg-brand-slate/40 px-3 py-1 rounded border border-brand-dimmed/30">
-              <Server className="w-4 h-4 text-brand-blue" />
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-rhine-surface border border-rhine-border/40 shadow-rhine">
+              <Server className="w-4 h-4 text-rhine-accent" />
               <div className="flex flex-col text-right">
-                <span className="text-[10px] text-slate-400 font-mono leading-none">NODE CONNECTÉ</span>
-                <span className="text-xs font-bold text-slate-200 leading-none mt-1">{networkInfo.node_id} (PoW)</span>
+                <span className="rhine-label leading-none">Node Connecté</span>
+                <span className="text-xs font-semibold text-rhine-charcoal leading-none mt-0.5">{networkInfo.node_id} (PoW)</span>
               </div>
             </div>
           )}
           {blockchainStats && (
-            <div className="flex items-center bg-brand-dark/40 px-3 py-1.5 rounded border border-brand-dimmed/30 gap-3 text-[10px] sm:text-xs">
-              <span className="text-slate-400">Total UTXOs: <span className="font-bold text-brand-neon">{blockchainStats.total_utxos}</span></span>
-              <span className="text-slate-400">| Disponibles: <span className="font-bold text-green-400">{blockchainStats.available_utxos}</span></span>
-              <span className="text-slate-400">| Dépensés: <span className="font-bold text-red-400">{blockchainStats.spent_utxos}</span></span>
+            <div className="flex items-center px-3 py-1.5 rounded-md bg-rhine-surface border border-rhine-border/40 shadow-rhine gap-3 text-[10px] sm:text-xs">
+              <span className="text-rhine-steel">Total UTXOs: <span className="font-bold text-rhine-accent">{blockchainStats.total_utxos}</span></span>
+              <span className="text-rhine-border">|</span>
+              <span className="text-rhine-steel">Disponibles: <span className="font-bold text-rhine-success">{blockchainStats.available_utxos}</span></span>
+              <span className="text-rhine-border">|</span>
+              <span className="text-rhine-steel">Dépensés: <span className="font-bold text-rhine-danger">{blockchainStats.spent_utxos}</span></span>
             </div>
           )}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-4">
+      {/* Blocks List */}
+      <div className="flex-1 overflow-y-auto pr-2 space-y-4">
         {blocks.length === 0 ? (
-          <div className="text-center p-8 text-slate-500 border border-dashed border-brand-dimmed rounded-xl">
+          <div className="text-center p-12 text-rhine-muted border border-dashed border-rhine-border rounded-xl bg-rhine-surface">
             Aucun bloc n'a été miné pour l'instant.
           </div>
         ) : (
           blocks.map((block) => (
             <div key={block.hash} className="relative pl-6">
-              {/* Ligne de connexion entre les blocs */}
-              <div className="absolute left-[11px] top-8 bottom-[-24px] w-0.5 bg-brand-dimmed/50"></div>
+              {/* Timeline connector */}
+              <div className="absolute left-[11px] top-8 bottom-[-24px] w-0.5 bg-rhine-border/50"></div>
+              <div className="absolute left-[7px] top-5 w-[10px] h-[10px] rounded-full bg-rhine-accent border-2 border-rhine-surface z-10"></div>
               
               <div 
-                className={`bg-brand-slate/40 border transition-all rounded-xl overflow-hidden cursor-pointer hover:border-brand-blue/50 ${expandedBlock === block.index ? 'border-brand-blue shadow-[0_0_15px_rgba(59,130,246,0.15)]' : 'border-brand-dimmed'}`}
+                className={`rhine-panel overflow-hidden cursor-pointer transition-all duration-200 ${
+                  expandedBlock === block.index 
+                    ? 'border-rhine-accent shadow-rhine-accent' 
+                    : 'hover:border-rhine-accent/30'
+                }`}
                 onClick={() => setExpandedBlock(expandedBlock === block.index ? null : block.index)}
               >
-                {/* En-tête du bloc */}
-                <div className="p-4 flex items-center justify-between bg-gradient-to-r from-brand-slate/80 to-transparent">
+                {/* Block Header */}
+                <div className="p-4 flex items-center justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="bg-brand-blue/20 text-brand-blue p-2 rounded-lg border border-brand-blue/30">
-                      <Box className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-lg bg-rhine-accent/10 flex items-center justify-center border border-rhine-accent/20">
+                      <Box className="w-5 h-5 text-rhine-accent" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-200">Bloc #{block.index}</span>
-                        {block.index === 0 && <span className="text-[10px] bg-brand-neon/20 text-brand-neon px-2 py-0.5 rounded-full border border-brand-neon/30">GENESIS</span>}
+                        <span className="font-display font-bold text-rhine-charcoal">Bloc #{block.index}</span>
+                        {block.index === 0 && (
+                          <span className="rhine-tag bg-rhine-accent/10 text-rhine-accent border border-rhine-accent/20">GENESIS</span>
+                        )}
                       </div>
-                      <div className="flex items-center gap-3 text-[10px] text-slate-400 mt-1">
+                      <div className="flex items-center gap-3 text-[10px] text-rhine-muted mt-1">
                         <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {new Date(block.timestamp * 1000).toLocaleString()}</span>
-                        <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-emerald-500" /> {block.transactions.length} Transactions</span>
+                        <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-rhine-success" /> {block.transactions.length} Transactions</span>
                       </div>
                     </div>
                   </div>
                   
-                  <div className="text-right hidden sm:block">
-                    <div className="text-[10px] text-slate-500 mb-1">Hash du Bloc</div>
-                    <div className="font-mono text-xs text-brand-neon">{block.hash.substring(0, 16)}...</div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right hidden sm:block">
+                      <div className="rhine-label mb-0.5">Hash du Bloc</div>
+                      <div className="font-mono text-xs text-rhine-accent font-medium">{block.hash.substring(0, 16)}...</div>
+                    </div>
+                    {expandedBlock === block.index 
+                      ? <ChevronUp size={16} className="text-rhine-muted" />
+                      : <ChevronDown size={16} className="text-rhine-muted" />
+                    }
                   </div>
                 </div>
                 
-                {/* Détails du bloc (expand) */}
+                {/* Block Details (expand) */}
                 {expandedBlock === block.index && (
-                  <div className="p-4 border-t border-brand-dimmed/50 bg-brand-slate/20">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                      <div className="bg-brand-dark/50 p-3 rounded border border-brand-dimmed/30">
-                        <div className="text-[10px] text-slate-500 mb-1 uppercase">Hash Précédent</div>
-                        <div className="font-mono text-xs text-slate-300 break-all">{block.previous_hash}</div>
+                  <div className="p-4 border-t border-rhine-border/40 bg-rhine-bg/50 animate-slide-up">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                      <div className="p-3 rounded-md bg-rhine-surface border border-rhine-border/30">
+                        <div className="rhine-label mb-1">Hash Précédent</div>
+                        <div className="font-mono text-xs text-rhine-steel break-all">{block.previous_hash}</div>
                       </div>
-                      <div className="bg-brand-dark/50 p-3 rounded border border-brand-dimmed/30">
-                        <div className="text-[10px] text-slate-500 mb-1 uppercase">Hash Actuel</div>
-                        <div className="font-mono text-xs text-brand-neon break-all">{block.hash}</div>
+                      <div className="p-3 rounded-md bg-rhine-surface border border-rhine-border/30">
+                        <div className="rhine-label mb-1">Hash Actuel</div>
+                        <div className="font-mono text-xs text-rhine-accent break-all font-medium">{block.hash}</div>
                       </div>
-                      <div className="bg-brand-dark/50 p-3 rounded border border-brand-dimmed/30">
-                        <div className="text-[10px] text-slate-500 mb-1 uppercase">Nonce (PoW)</div>
-                        <div className="font-mono text-xs text-slate-300">{block.nonce}</div>
+                      <div className="p-3 rounded-md bg-rhine-surface border border-rhine-border/30">
+                        <div className="rhine-label mb-1">Nonce (PoW)</div>
+                        <div className="font-mono text-xs text-rhine-charcoal">{block.nonce}</div>
                       </div>
-                      <div className="bg-brand-dark/50 p-3 rounded border border-brand-dimmed/30">
-                        <div className="text-[10px] text-slate-500 mb-1 uppercase">Merkle Root</div>
-                        <div className="font-mono text-xs text-slate-300 break-all">
+                      <div className="p-3 rounded-md bg-rhine-surface border border-rhine-border/30">
+                        <div className="rhine-label mb-1">Merkle Root</div>
+                        <div className="font-mono text-xs text-rhine-charcoal break-all">
                           {block.transactions.length > 0 && block.transactions[0].payload.merkle_root 
                             ? block.transactions[0].payload.merkle_root 
                             : "N/A"}
@@ -151,22 +171,28 @@ export function Explorer() {
                       </div>
                     </div>
                     
-                    {/* Liste des transactions */}
+                    {/* Transactions */}
                     <div className="mt-4">
-                      <h4 className="text-xs font-bold text-slate-300 mb-2 border-b border-brand-dimmed/50 pb-2">Transactions Incluses</h4>
+                      <h4 className="text-xs font-display font-bold text-rhine-charcoal uppercase tracking-wider mb-3 pb-2 border-b border-rhine-border/40">
+                        Transactions Incluses
+                      </h4>
                       {block.transactions.length === 0 ? (
-                        <div className="text-xs text-slate-500 italic">Aucune transaction</div>
+                        <div className="text-xs text-rhine-muted italic">Aucune transaction</div>
                       ) : (
                         <div className="space-y-2">
                           {block.transactions.map((tx, idx) => (
-                            <div key={idx} className="bg-brand-dark/30 p-3 rounded border border-brand-dimmed/20 flex justify-between items-center">
+                            <div key={idx} className="p-3 rounded-md bg-rhine-surface border border-rhine-border/30 flex justify-between items-center hover:border-rhine-accent/20 transition-colors">
                               <div className="flex items-center gap-3">
-                                <span className={`text-[10px] px-2 py-1 rounded font-bold ${tx.tx_type === 'MINT' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                                <span className={`rhine-tag ${
+                                  tx.tx_type === 'MINT' 
+                                    ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' 
+                                    : 'bg-amber-50 text-amber-600 border border-amber-200'
+                                }`}>
                                   {tx.tx_type}
                                 </span>
-                                <span className="font-mono text-[10px] text-slate-400">{tx.tx_id.substring(0, 16)}...</span>
+                                <span className="font-mono text-[10px] text-rhine-muted">{tx.tx_id.substring(0, 16)}...</span>
                               </div>
-                              <div className="text-xs text-slate-300">
+                              <div className="text-xs text-rhine-steel font-medium">
                                 {tx.tx_type === 'MINT' 
                                   ? `${tx.payload.utxos?.length || 0} UTXOs créés` 
                                   : `${tx.payload.utxo_ids?.length || 0} UTXOs brûlés`}

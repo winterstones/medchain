@@ -4,26 +4,120 @@
 
 @layer base {
   body {
-    /* Fond principal Slate-900 et texte clair */
-    @apply bg-slate-900 text-slate-300 antialiased font-sans;
-    
-    /* Génération d'une grille technique "Blueprint" avec le Cyan Neon */
+    @apply bg-rhine-bg text-rhine-charcoal antialiased font-sans;
     background-image: 
-      linear-gradient(rgba(0, 240, 255, 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(0, 240, 255, 0.05) 1px, transparent 1px);
-    background-size: 40px 40px;
+      radial-gradient(circle at 20% 80%, rgba(232,150,30,0.03) 0%, transparent 50%),
+      radial-gradient(circle at 80% 20%, rgba(232,150,30,0.02) 0%, transparent 50%);
     background-attachment: fixed;
   }
 
-  /* Style global pour les barres de défilement (HUD design) */
+  /* Rhine Lab scrollbar */
   ::-webkit-scrollbar {
-    width: 6px;
-    @apply bg-brand-dark;
+    width: 5px;
+    height: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-rhine-panel/50;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-brand-dimmed rounded;
+    @apply bg-rhine-border rounded-full;
+    transition: background 0.2s;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-brand-neon;
+    @apply bg-rhine-accent;
+  }
+
+  /* Selection color */
+  ::selection {
+    @apply bg-rhine-accent/20 text-rhine-charcoal;
+  }
+}
+
+@layer components {
+  /* Rhine Lab panel card */
+  .rhine-panel {
+    @apply bg-rhine-surface border border-rhine-border/60 rounded-lg shadow-rhine;
+    position: relative;
+  }
+  .rhine-panel::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    @apply bg-gradient-to-r from-rhine-accent via-rhine-accent-light to-transparent rounded-t-lg;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .rhine-panel:hover::before {
+    opacity: 1;
+  }
+
+  /* Rhine Lab accent panel (always shows top bar) */
+  .rhine-panel-accent {
+    @apply bg-rhine-surface border border-rhine-border/60 rounded-lg shadow-rhine;
+    position: relative;
+    overflow: hidden;
+  }
+  .rhine-panel-accent::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    @apply bg-gradient-to-r from-rhine-accent via-rhine-accent-light to-transparent rounded-t-lg;
+  }
+
+  /* Rhine Lab dark panel (for footer-style elements) */
+  .rhine-panel-dark {
+    @apply bg-rhine-dark border border-rhine-dark-surface rounded-lg;
+    position: relative;
+    overflow: hidden;
+  }
+  .rhine-panel-dark::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    @apply bg-gradient-to-r from-rhine-accent via-rhine-accent to-transparent;
+  }
+
+  /* Rhine Lab button */
+  .rhine-btn {
+    @apply px-5 py-2.5 text-sm font-semibold tracking-wide uppercase rounded-md transition-all duration-200;
+  }
+  .rhine-btn-primary {
+    @apply rhine-btn bg-rhine-accent text-white hover:bg-rhine-accent-dark shadow-rhine-accent active:scale-[0.98];
+  }
+  .rhine-btn-outline {
+    @apply rhine-btn border-2 border-rhine-accent text-rhine-accent hover:bg-rhine-accent hover:text-white;
+  }
+  .rhine-btn-ghost {
+    @apply rhine-btn text-rhine-steel hover:text-rhine-charcoal hover:bg-rhine-panel;
+  }
+
+  /* Rhine Lab section label */
+  .rhine-label {
+    @apply text-[10px] font-bold uppercase tracking-[0.2em] text-rhine-muted;
+  }
+
+  /* Rhine Lab tag */
+  .rhine-tag {
+    @apply inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md;
+  }
+
+  /* Animate on appear */
+  .rhine-appear {
+    @apply animate-slide-up;
+  }
+}
+
+@layer utilities {
+  .text-gradient-rhine {
+    @apply bg-gradient-to-r from-rhine-accent to-rhine-accent-light bg-clip-text text-transparent;
   }
 }

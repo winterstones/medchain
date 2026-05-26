@@ -8,5 +8,10 @@ class GetUTXOsUseCase:
     def __init__(self, utxo_repository: UTXORepository):
         self.utxo_repository = utxo_repository
         
-    async def execute(self, prescription_id: str) -> List[UTXOModel]:
-        return await self.utxo_repository.get_by_prescription_id(prescription_id)
+    async def execute(self, identifier: str) -> List[UTXOModel]:
+        # Tente de chercher par prescription_id (Short ID)
+        utxos = await self.utxo_repository.get_by_prescription_id(identifier)
+        if not utxos:
+            # Si non trouvé, tente de chercher par content_hash
+            utxos = await self.utxo_repository.get_by_content_hash(identifier)
+        return utxos

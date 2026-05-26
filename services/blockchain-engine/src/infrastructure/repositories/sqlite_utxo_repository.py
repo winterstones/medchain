@@ -196,25 +196,23 @@ class SQLiteUTXORepository(UTXORepository):
                 raise
 
     def _row_to_model(self, row: tuple) -> UTXOModel:
-        # Check if content_hash column exists in the row (length 10)
-        has_content_hash = len(row) > 9
         return UTXOModel(
             utxo_id=row[0],
             prescription_id=row[1],
-            content_hash=row[2] if has_content_hash else None,
-            molecule_hash=row[3] if has_content_hash else row[2],
-            quantity=row[4] if has_content_hash else row[3],
-            box_index=row[5] if has_content_hash else row[4],
-            nonce=row[6] if has_content_hash else row[5],
-            created_at=row[7] if has_content_hash else row[6],
-            is_spent=bool(row[8] if has_content_hash else row[7]),
-            spent_at=row[9] if has_content_hash else row[8]
+            molecule_hash=row[2],
+            quantity=row[3],
+            box_index=row[4],
+            nonce=row[5],
+            created_at=row[6],
+            is_spent=bool(row[7]),
+            spent_at=row[8],
+            content_hash=row[9]
         )
 
     async def get_by_prescription_id(self, prescription_id: str) -> List[UTXOModel]:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "SELECT * FROM utxos WHERE prescription_id = ?", 
+                "SELECT utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at, content_hash FROM utxos WHERE prescription_id = ?", 
                 (prescription_id,)
             )
             rows = await cursor.fetchall()
@@ -223,7 +221,7 @@ class SQLiteUTXORepository(UTXORepository):
     async def get_by_content_hash(self, content_hash: str) -> List[UTXOModel]:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "SELECT * FROM utxos WHERE content_hash = ?", 
+                "SELECT utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at, content_hash FROM utxos WHERE content_hash = ?", 
                 (content_hash,)
             )
             rows = await cursor.fetchall()
@@ -234,7 +232,7 @@ class SQLiteUTXORepository(UTXORepository):
             return []
         
         placeholders = ','.join('?' for _ in utxo_ids)
-        query = f"SELECT * FROM utxos WHERE utxo_id IN ({placeholders})"
+        query = f"SELECT utxo_id, prescription_id, molecule_hash, quantity, box_index, nonce, created_at, is_spent, spent_at, content_hash FROM utxos WHERE utxo_id IN ({placeholders})"
         
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(query, utxo_ids)
