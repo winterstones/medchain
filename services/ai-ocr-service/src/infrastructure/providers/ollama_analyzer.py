@@ -20,7 +20,11 @@ class OllamaAnalyzer(DocumentAnalyzerPort):
         {
             "raw_text": "<all extracted text here>",
             "medications": [
-                {"molecule": "<actual name of the drug found>", "quantity": 1}
+                {
+                    "molecule": "<actual name of the drug found>", 
+                    "dosage": "<e.g., '500mg', '1g', or 'N/A' if not specified>",
+                    "quantity": "<e.g., '1 boîte', '30 comprimés', '1', or 'N/A' if not specified>"
+                }
             ]
         }
         CRITICAL: Do NOT output placeholder text like "Nom du médicament". Output the actual drug names you see (e.g., "Ibuprofen", "Paracetamol").

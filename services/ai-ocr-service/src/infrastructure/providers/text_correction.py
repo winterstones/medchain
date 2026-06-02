@@ -78,7 +78,7 @@ def extract_medications_from_text(raw_text: str, score_cutoff: int = 75) -> list
         # partial_ratio cherche si la sous-chaîne correspond bien
         score = fuzz.partial_ratio(vocab_norm, norm_text)
         if score >= score_cutoff:
-            found_meds.append({"molecule": MEDICATIONS_VOCAB[i], "quantity": 1})
+            found_meds.append({"molecule": MEDICATIONS_VOCAB[i], "dosage": "N/A", "quantity": "1"})
             
     return found_meds
 

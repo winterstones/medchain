@@ -86,10 +86,16 @@ async def on_message_received(message: aio_pika.abc.AbstractIncomingMessage, cha
             # Hash déterministe (Idempotence)
             # Canonisation forte : lowercase, strip, tri
             canonical_meds = []
+            import re
             for m in medications:
+                raw_qty = str(m.get("quantity", "1"))
+                qty_match = re.search(r'\d+', raw_qty)
+                qty = int(qty_match.group()) if qty_match else 1
+                
                 canonical_meds.append({
                     "molecule": m.get("molecule", "").lower().strip(),
-                    "quantity": int(m.get("quantity", 1))
+                    "dosage": str(m.get("dosage", "N/A")).lower().strip(),
+                    "quantity": qty
                 })
             canonical_meds.sort(key=lambda x: x["molecule"])
                 

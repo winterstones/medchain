@@ -123,16 +123,16 @@ services:
       dockerfile: ./services/ai-ocr-service/Dockerfile
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
-      - LLM_PROVIDER_URL=${LLM_PROVIDER_URL:-http://ollama:11434}
+      - OLLAMA_ENV=${OLLAMA_ENV:-docker}
       - LLM_MODEL_NAME=${LLM_MODEL_NAME}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - shared_payloads:/shared_payloads
     depends_on:
       shared-volume-setup:
         condition: service_started
       rabbitmq:
-        condition: service_healthy
-      ollama:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -168,6 +168,8 @@ services:
       - medchain_net
     restart: unless-stopped
     logging: *default-logging
+    profiles:
+      - docker
     # Pour activer l'accélération matérielle (GPU NVIDIA), 
     # utilisez le fichier d'override : docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
     healthcheck:

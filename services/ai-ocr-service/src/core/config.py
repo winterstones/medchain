@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from src.core.config_router import OllamaRouterConfig
 
 class Settings(BaseSettings):
     """Configuration spécifique au pipeline d'extraction Documentaire (AI/OCR)."""
@@ -13,7 +14,7 @@ class Settings(BaseSettings):
     
     # AI & OCR
     ai_ocr_port: int = 8002
-    llm_provider_url: str = "http://ollama:11434"
+    llm_provider_url: str = OllamaRouterConfig().base_url
     llm_model_name: str = "llama3.2-vision:latest"
     ocr_language: str = "fr"
 
